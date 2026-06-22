@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Night Time Boys</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<style>* { box-sizing: border-box; } body { margin: 0; } button:focus-visible { outline: 3px solid #FFC93C; outline-offset: 2px; }</style>
+</head><body><div id="root"></div><script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+
+/* ============================================================
+   NIGHT TIME BOYS — v3
+   100 colours / 60 foods / 50 facts (each game draws 10, shuffled)
+   R1 ends with the Joe's Shirt BONUS gag (answer: Terracotta, no points)
+   After each round: optional push-your-luck Pass the Pigs gamble.
+   Oinker = entire game score wiped to zero. Real pig odds.
+   Fonts: Outfit (headers) + Fredoka (body). Red/black playful.
+   ============================================================ */
+
+const RED = "#FF2E3B", RED_DK = "#C8101C", BLACK = "#140d0f";
+const PANEL = "#211619", PANEL2 = "#2E2024", CREAM = "#FFF3E9";
+const GOLD = "#FFC93C", PINK = "#FF6B9D", TEAL = "#2EC4B6", TERRA = "#E2725B";
+const INK = "#D8C4BC";
+
+const FONTS = `
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Fredoka:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+.f-head { font-family: 'Outfit', sans-serif; font-weight: 800; }
+.f-body { font-family: 'Fredoka', sans-serif; }
+.f-mono { font-family: 'JetBrains Mono', monospace; }
+@keyframes riseIn { from{opacity:0;transform:translateY(14px);} to{opacity:1;transform:translateY(0);} }
+.rise { animation: riseIn 0.35s ease-out; }
+@keyframes flipIn { 0%{transform:rotateY(90deg);opacity:0;} 100%{transform:rotateY(0);opacity:1;} }
+.flip { animation: flipIn 0.55s cubic-bezier(0.4,0,0.2,1); }
+@keyframes popK { 0%{opacity:0;transform:scale(0.5);} 70%{transform:scale(1.14);} 100%{opacity:1;transform:scale(1);} }
+.pop { animation: popK 0.4s cubic-bezier(0.34,1.56,0.64,1); }
+@keyframes fall { 0%{transform:translateY(-30px) rotate(0);opacity:1;} 100%{transform:translateY(440px) rotate(540deg);opacity:0;} }
+.conf { animation: fall 1.1s ease-in forwards; }
+@keyframes shk { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-8px);} 75%{transform:translateX(8px);} }
+.shk { animation: shk 0.32s ease-in-out; }
+@keyframes bob { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-6px);} }
+.bob { animation: bob 2.4s ease-in-out infinite; }
+@keyframes spinSlow { from{transform:rotate(0);} to{transform:rotate(360deg);} }
+.spin { animation: spinSlow 22s linear infinite; }
+@keyframes tumble { 0%{transform:rotate(0) translateY(0);} 25%{transform:rotate(160deg) translateY(-26px);} 50%{transform:rotate(300deg) translateY(6px);} 75%{transform:rotate(440deg) translateY(-12px);} 100%{transform:rotate(540deg) translateY(0);} }
+.tumble { animation: tumble 0.7s ease-out; }
+`;
+
+function pick(arr, n) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.slice(0, n);
+}
+
+/* origin -> flag emoji for the condiment round (regions get a globe/chilli) */
+const ORIGIN_FLAG = {
+  "Korea": "🇰🇷", "Japan": "🇯🇵", "Tunisia": "🇹🇳", "Egypt": "🇪🇬", "Argentina": "🇦🇷",
+  "Iraq": "🇮🇶", "Ethiopia": "🇪🇹", "Thailand": "🇹🇭", "Morocco": "🇲🇦", "Georgia": "🇬🇪",
+  "Mexico": "🇲🇽", "Indonesia": "🇮🇩", "Philippines": "🇵🇭", "China": "🇨🇳", "Yemen": "🇾🇪",
+  "Hong Kong": "🇭🇰", "Syria": "🇸🇾", "Israel": "🇮🇱", "Turkey": "🇹🇷", "Mozambique": "🇲🇿",
+  "Chile": "🇨🇱", "France": "🇫🇷", "France/India": "🇫🇷", "Iran": "🇮🇷", "Bulgaria": "🇧🇬",
+  "USA": "🇺🇸", "England": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "Vietnam": "🇻🇳", "Canary Is.": "🇪🇸",
+  "Levant": "🌍", "Middle East": "🌍", "Gulf": "🌍", "Balkans": "🌍", "Caribbean": "🌴",
+};
+const flagFor = (origin) => ORIGIN_FLAG[origin] || "🌍";
+
+const COLOUR_POOL = [{"name":"Zaffre","hex":"#0014A8","answer":"blue","fact":"A deep cobalt pigment; from Italian 'zaffera', tied to sapphire."},{"name":"Watchet","hex":"#8FBABC","answer":"blue","fact":"Named after a Somerset town whose alabaster cliffs read pale."},{"name":"Glaucous","hex":"#6082B6","answer":"blue","fact":"A dusty hue; in botany, the waxy bloom on grapes and cabbages."},{"name":"Smalt","hex":"#003399","answer":"blue","fact":"Ground cobalt glass, one of the oldest artists' pigments."},{"name":"Bice","hex":"#3366A3","answer":"blue","fact":"A historic pigment made from azurite."},{"name":"Indanthrone","hex":"#22316C","answer":"blue","fact":"A modern synthetic with superb lightfastness."},{"name":"Phthalo","hex":"#000F89","answer":"blue","fact":"Short for phthalocyanine — intense and staining."},{"name":"Saxe","hex":"#4B61D1","answer":"blue","fact":"A muted tone named for Saxony's dye trade."},{"name":"Han","hex":"#3D52A0","answer":"blue","fact":"An ancient Chinese synthetic barium copper silicate."},{"name":"Cendre","hex":"#4D6F9A","answer":"blue","fact":"From the French for 'ash', a soft smoky tone."},{"name":"Azurite","hex":"#3A688A","answer":"blue","fact":"From the copper mineral used as pigment for millennia."},{"name":"Cavansite","hex":"#004BA8","answer":"blue","fact":"Named for a rare calcium vanadium mineral."},{"name":"Delft","hex":"#1F305E","answer":"blue","fact":"After the Dutch tin-glazed pottery."},{"name":"Wedgwood","hex":"#5686BF","answer":"blue","fact":"Named after the famous English pottery."},{"name":"Bondi","hex":"#0095B6","answer":"blue","fact":"Named after the Australian beach."},{"name":"Vivianite","hex":"#324F6E","answer":"blue","fact":"An iron phosphate mineral pigment."},{"name":"Kyanite","hex":"#2A3352","answer":"blue","fact":"Named for a fibrous blue silicate mineral."},{"name":"Pentagonite","hex":"#044F90","answer":"blue","fact":"A rare mineral and its vivid hue."},{"name":"Woad","hex":"#4D5B8A","answer":"blue","fact":"From the ancient European dye plant."},{"name":"Tekhelet","hex":"#0F3D77","answer":"blue","fact":"An ancient ceremonial dye from sea snails."},{"name":"Maya","hex":"#1B6CA8","answer":"blue","fact":"A weather-resistant pigment used by Mesoamerican cultures."},{"name":"Sèvres","hex":"#23297A","answer":"blue","fact":"After the French porcelain manufactory."},{"name":"Damson","hex":"#3A3F87","answer":"blue","fact":"Borrowing the plum's deep skin tone."},{"name":"Cassius","hex":"#3E4B92","answer":"blue","fact":"From 'Purple of Cassius', a gold-tin colourant."},{"name":"Majorelle","hex":"#6050DC","answer":"blue","fact":"The vivid hue of a famous Marrakech garden."},{"name":"Tyrian","hex":"#3C4F9E","answer":"blue","fact":"Echoing the costly ancient dye from Tyre."},{"name":"Verditer","hex":"#4F8FB0","answer":"blue","fact":"A copper pigment used in old wallpapers."},{"name":"Mazarine","hex":"#283A78","answer":"blue","fact":"A heraldic deep tone named for a cardinal."},{"name":"Bleu de France","hex":"#318CE7","answer":"blue","fact":"A historic French state colour."},{"name":"Pruss","hex":"#1B3A5B","answer":"blue","fact":"Trade short-form of an old synthetic pigment."},{"name":"Cerule","hex":"#2A6FA8","answer":"blue","fact":"A clipped form of an old sky-pigment name."},{"name":"Indigo","hex":"#3F4798","answer":"blue","fact":"From the ancient plant-derived vat dye."},{"name":"Lazuli","hex":"#26619C","answer":"blue","fact":"From the prized stone lapis lazuli."},{"name":"Cobaltite","hex":"#2E4A8A","answer":"blue","fact":"Named for a cobalt sulpharsenide mineral."},{"name":"Davy's","hex":"#555555","answer":"grey","fact":"Named after artist Henry Davy; made from slate dust."},{"name":"Cinereous","hex":"#98817B","answer":"grey","fact":"From Latin 'cinis', ash — ashen with a warm tint."},{"name":"Payne's","hex":"#536878","answer":"grey","fact":"A dark mix used by watercolourists instead of black."},{"name":"Glaucous Mist","hex":"#9CA3A6","answer":"grey","fact":"A muted, faintly cool neutral."},{"name":"Trout","hex":"#545454","answer":"grey","fact":"A speckled, fishy mid neutral."},{"name":"Dovetail","hex":"#8B8589","answer":"grey","fact":"A soft mushroomy neutral."},{"name":"Fossil","hex":"#787276","answer":"grey","fact":"An aged, dusty stone tone."},{"name":"Gauntlet","hex":"#6E6A65","answer":"grey","fact":"A deep utilitarian tone."},{"name":"Dorian","hex":"#A9A295","answer":"grey","fact":"A refined greige."},{"name":"Repose","hex":"#CCC9C0","answer":"grey","fact":"An airy, popular interior neutral."},{"name":"Anew","hex":"#B7B1A6","answer":"grey","fact":"A soft taupe-leaning neutral."},{"name":"Mithril","hex":"#9FA4A8","answer":"grey","fact":"A silvery fantasy-metal tone."},{"name":"Marengo","hex":"#4C5866","answer":"grey","fact":"A dark, slightly blue heritage tone."},{"name":"Stonewall","hex":"#928E85","answer":"grey","fact":"A warm, weathered wall tone."},{"name":"Cadet","hex":"#536872","answer":"grey","fact":"A sombre, uniform-like tone."},{"name":"Dovetail Sage","hex":"#9AA39A","answer":"grey","fact":"A faintly green dusty neutral."},{"name":"Cefn","hex":"#7E837F","answer":"grey","fact":"A Welsh-named muted slate tone."},{"name":"Putty","hex":"#998D7C","answer":"grey","fact":"A soft, malleable neutral."},{"name":"Greige","hex":"#A9A097","answer":"grey","fact":"The fashionable grey-beige hybrid."},{"name":"Cool Ash","hex":"#B2BEB5","answer":"grey","fact":"A pale, faintly green-tinged neutral."},{"name":"Tungsten","hex":"#4A4E54","answer":"grey","fact":"Named for the dense metal."},{"name":"Galena","hex":"#6A6E73","answer":"grey","fact":"After the lead-grey mineral."},{"name":"Argent","hex":"#A6AAAE","answer":"grey","fact":"Heraldic silver-grey."},{"name":"Cinder","hex":"#5B5A57","answer":"grey","fact":"Ashen, burnt-out tone."},{"name":"Pellucid","hex":"#BFC4C2","answer":"grey","fact":"A clear, pale washed tone."},{"name":"Shadow","hex":"#6D6A68","answer":"grey","fact":"A neutral, dusky mid-tone."},{"name":"Battleship","hex":"#848482","answer":"grey","fact":"The naval hue meant to hide warships at sea."},{"name":"Gunmetal","hex":"#5C6068","answer":"grey","fact":"Named for the bluish cast of gun alloys."},{"name":"Dapple","hex":"#9B9690","answer":"grey","fact":"A mottled, soft neutral."},{"name":"Sclate","hex":"#6B7075","answer":"grey","fact":"An archaic spelling of the roofing stone."},{"name":"Heron","hex":"#7F8A8C","answer":"grey","fact":"Echoing the wading bird's plumage."},{"name":"Wevet","hex":"#E4E2DB","answer":"grey","fact":"A Farrow & Ball near-white (means 'spider's web')."},{"name":"Plummett","hex":"#9DA3A3","answer":"grey","fact":"A Farrow & Ball cool mid-tone."},{"name":"Zinnwaldite","hex":"#EBC2AF","answer":"brown","fact":"Named after a lithium mica mineral on the German-Czech border."},{"name":"Mournfang","hex":"#640909","answer":"brown","fact":"A Citadel (Warhammer) paint — deep oxblood named for a beast."},{"name":"Caput Mortuum","hex":"#592720","answer":"brown","fact":"Latin for 'dead head', an oxidised iron portrait pigment."},{"name":"Falu","hex":"#801818","answer":"brown","fact":"The red-brown of Swedish cottages, from Falun copper mine."},{"name":"Wenge","hex":"#645452","answer":"brown","fact":"Named after a dark tropical African hardwood."},{"name":"Bistre","hex":"#3D2B1F","answer":"brown","fact":"From the soot of burnt beechwood, used in old ink drawings."},{"name":"Bole","hex":"#79443B","answer":"brown","fact":"A reddish clay used as a ground for gilding."},{"name":"Umber","hex":"#635147","answer":"brown","fact":"An earth pigment from the Italian region of Umbria."},{"name":"Tuscan","hex":"#6F4E37","answer":"brown","fact":"A cool, dark earthy tone."},{"name":"Russet","hex":"#80461B","answer":"brown","fact":"A coarse reddish cloth and apple variety."},{"name":"Fallow","hex":"#C19A6B","answer":"brown","fact":"From Old English for pale earth, a deer-coat tone."},{"name":"Fawn","hex":"#E5AA70","answer":"brown","fact":"The soft coat of a young deer."},{"name":"Drab","hex":"#967117","answer":"brown","fact":"A dull military earth tone."},{"name":"Liver","hex":"#674C47","answer":"brown","fact":"A dark organ-meat tone, used for dog coats."},{"name":"Taupe","hex":"#483C32","answer":"brown","fact":"From the French for 'mole'."},{"name":"Beaver","hex":"#9F8170","answer":"brown","fact":"Named for the animal's pelt."},{"name":"Bracken","hex":"#4A3C30","answer":"brown","fact":"A dark woodland fern tone."},{"name":"Pullman","hex":"#3B2F2F","answer":"brown","fact":"A deep railway-carriage timber tone."},{"name":"Otter","hex":"#654321","answer":"brown","fact":"A classic deep earthy tone."},{"name":"Cordovan","hex":"#893F45","answer":"brown","fact":"A rich leather tone from Córdoba."},{"name":"Seal","hex":"#59260B","answer":"brown","fact":"A very dark pelt tone."},{"name":"Vandyke","hex":"#534B3D","answer":"brown","fact":"A painter's deep brown named after the artist."},{"name":"Mummy","hex":"#824B35","answer":"brown","fact":"A pigment once ground from actual mummies."},{"name":"Verona","hex":"#674C3F","answer":"brown","fact":"An earth pigment from the Italian city."},{"name":"Bole Saddle","hex":"#8B4513","answer":"brown","fact":"A saddle-leather earthy tone."},{"name":"Sorrel","hex":"#7A4A2B","answer":"brown","fact":"A reddish horse-coat tone."},{"name":"Bistre Dark","hex":"#36281C","answer":"brown","fact":"A deeper soot-derived brown."},{"name":"Mushroom","hex":"#8A7F73","answer":"brown","fact":"A pale fungal earthy tone."},{"name":"Cigar","hex":"#5A4632","answer":"brown","fact":"Echoing rolled tobacco leaf."},{"name":"Wengé Noir","hex":"#3A322B","answer":"brown","fact":"A very dark variant of the hardwood tone."},{"name":"Sepia Tone","hex":"#5E4534","answer":"brown","fact":"A warm photographic brown."},{"name":"Dun","hex":"#967D5A","answer":"brown","fact":"A dull greyish-brown, often of horses."},{"name":"Bran","hex":"#6B4F3A","answer":"brown","fact":"The husk-brown of milled grain."}];
+
+const FOOD_POOL = [{"name":"Za'atar","origin":"Levant","answer":"seasoning","icon":"shaker","fact":"A dry blend of thyme, sumac, sesame and salt."},{"name":"Gochujang","origin":"Korea","answer":"condiment","icon":"tube","fact":"A fermented chilli-rice paste."},{"name":"Furikake","origin":"Japan","answer":"seasoning","icon":"shaker","fact":"A dry rice topping of seaweed, sesame and fish flakes."},{"name":"Dukkah","origin":"Egypt","answer":"seasoning","icon":"bowl","fact":"A dry nut-and-spice blend for dipping bread."},{"name":"Ponzu","origin":"Japan","answer":"condiment","icon":"bottle","fact":"A prepared citrus-soy sauce."},{"name":"Chimichurri","origin":"Argentina","answer":"condiment","icon":"jar","fact":"A herb-and-garlic sauce for grilled meat."},{"name":"Sumac","origin":"Middle East","answer":"seasoning","icon":"shaker","fact":"Dried, ground tart-red berries."},{"name":"Amba","origin":"Iraq","answer":"condiment","icon":"bottle","fact":"A tangy pickled-mango sauce."},{"name":"Berbere","origin":"Ethiopia","answer":"seasoning","icon":"bowl","fact":"A dry spice blend cooked into stews."},{"name":"Sriracha","origin":"Thailand","answer":"condiment","icon":"bottle","fact":"A prepared chilli-garlic sauce."},{"name":"Ras el Hanout","origin":"Morocco","answer":"seasoning","icon":"bowl","fact":"A complex dry blend; 'head of the shop'."},{"name":"Tkemali","origin":"Georgia","answer":"condiment","icon":"jar","fact":"A tart prepared plum sauce."},{"name":"Shichimi","origin":"Japan","answer":"seasoning","icon":"shaker","fact":"A dry 'seven-flavour' chilli blend."},{"name":"Chamoy","origin":"Mexico","answer":"condiment","icon":"bottle","fact":"A sweet-sour-spicy sauce for fruit."},{"name":"Baharat","origin":"Gulf","answer":"seasoning","icon":"bowl","fact":"A warm dry all-purpose blend."},{"name":"Gomashio","origin":"Japan","answer":"seasoning","icon":"shaker","fact":"A dry sesame-and-salt sprinkle."},{"name":"Nuoc Cham","origin":"Vietnam","answer":"condiment","icon":"bottle","fact":"A prepared fish-sauce dip."},{"name":"Sambal","origin":"Indonesia","answer":"condiment","icon":"jar","fact":"A fresh or cooked chilli relish."},{"name":"Mojo","origin":"Canary Is.","answer":"condiment","icon":"jar","fact":"A garlicky prepared sauce, red or green."},{"name":"Adobo","origin":"Philippines","answer":"seasoning","icon":"bowl","fact":"A dry garlic-pepper seasoning (the powder form)."},{"name":"Togarashi","origin":"Japan","answer":"seasoning","icon":"shaker","fact":"A dry ground chilli pepper."},{"name":"Zhug","origin":"Yemen","answer":"condiment","icon":"jar","fact":"A fiery prepared coriander-chilli paste."},{"name":"Doubanjiang","origin":"China","answer":"condiment","icon":"tube","fact":"A fermented broad-bean chilli paste."},{"name":"Tahini","origin":"Levant","answer":"condiment","icon":"jar","fact":"A prepared sesame paste."},{"name":"Gremolata","origin":"Italy","answer":"seasoning","icon":"bowl","fact":"A dry-ish chopped lemon-garlic-parsley garnish."},{"name":"Furu","origin":"China","answer":"condiment","icon":"jar","fact":"Fermented bean curd, a pungent prepared relish."},{"name":"Kecap Manis","origin":"Indonesia","answer":"condiment","icon":"bottle","fact":"A sweet prepared soy sauce."},{"name":"Yuzu Kosho","origin":"Japan","answer":"condiment","icon":"tube","fact":"A prepared citrus-chilli paste."},{"name":"Panch Phoron","origin":"India","answer":"seasoning","icon":"bowl","fact":"A whole five-spice tempering blend."},{"name":"Chaat Masala","origin":"India","answer":"seasoning","icon":"shaker","fact":"A tangy dry blend with black salt."},{"name":"Garam Masala","origin":"India","answer":"seasoning","icon":"bowl","fact":"A warm dry ground spice blend."},{"name":"XO Sauce","origin":"Hong Kong","answer":"condiment","icon":"jar","fact":"A luxe prepared seafood-chilli relish."},{"name":"Nam Prik","origin":"Thailand","answer":"condiment","icon":"jar","fact":"A prepared chilli dip."},{"name":"Muhammara","origin":"Syria","answer":"condiment","icon":"jar","fact":"A prepared walnut-and-pepper dip."},{"name":"Schug","origin":"Israel","answer":"condiment","icon":"jar","fact":"A prepared hot coriander sauce."},{"name":"Aleppo","origin":"Syria","answer":"seasoning","icon":"shaker","fact":"A dried, mildly fruity ground chilli."},{"name":"Urfa","origin":"Turkey","answer":"seasoning","icon":"shaker","fact":"A dark, smoky dried chilli flake."},{"name":"Piri Piri","origin":"Mozambique","answer":"condiment","icon":"bottle","fact":"A prepared bird's-eye chilli sauce."},{"name":"Pebre","origin":"Chile","answer":"condiment","icon":"jar","fact":"A fresh prepared coriander-chilli salsa."},{"name":"Recado Rojo","origin":"Mexico","answer":"seasoning","icon":"bowl","fact":"An achiote-based dry-ish rub paste."},{"name":"Furense","origin":"France","answer":"seasoning","icon":"bowl","fact":"A herbes-style dry blend."},{"name":"Quatre Épices","origin":"France","answer":"seasoning","icon":"shaker","fact":"A dry four-spice grinding blend."},{"name":"Vadouvan","origin":"France/India","answer":"seasoning","icon":"bowl","fact":"A French-style dry curry blend."},{"name":"Hawaij","origin":"Yemen","answer":"seasoning","icon":"bowl","fact":"A dry savoury or coffee spice blend."},{"name":"Mitmita","origin":"Ethiopia","answer":"seasoning","icon":"shaker","fact":"A fiery dry ground chilli blend."},{"name":"Kapia","origin":"Balkans","answer":"condiment","icon":"jar","fact":"A prepared roasted-pepper relish (ajvar-like)."},{"name":"Ajvar","origin":"Balkans","answer":"condiment","icon":"jar","fact":"A prepared roasted red-pepper spread."},{"name":"Lutenitsa","origin":"Bulgaria","answer":"condiment","icon":"jar","fact":"A prepared pepper-and-tomato relish."},{"name":"Skhug","origin":"Yemen","answer":"condiment","icon":"jar","fact":"A hot prepared chilli-herb paste."},{"name":"Tabil","origin":"Tunisia","answer":"seasoning","icon":"bowl","fact":"A dry coriander-caraway-garlic blend."},{"name":"Advieh","origin":"Iran","answer":"seasoning","icon":"bowl","fact":"A fragrant dry Persian spice blend."},{"name":"Khmeli Suneli","origin":"Georgia","answer":"seasoning","icon":"bowl","fact":"A dry Georgian herb-spice blend."},{"name":"Colombo","origin":"Caribbean","answer":"seasoning","icon":"bowl","fact":"A dry French-Caribbean curry blend."},{"name":"Cajun","origin":"USA","answer":"seasoning","icon":"shaker","fact":"A dry peppery Louisiana blend."},{"name":"Old Bay","origin":"USA","answer":"seasoning","icon":"shaker","fact":"A dry celery-salt seafood blend."},{"name":"Furikake Nori","origin":"Japan","answer":"seasoning","icon":"shaker","fact":"A seaweed-forward dry rice sprinkle."},{"name":"Tonkatsu","origin":"Japan","answer":"condiment","icon":"bottle","fact":"A thick prepared fruity-savoury sauce."},{"name":"Worcestershire","origin":"England","answer":"condiment","icon":"bottle","fact":"A fermented prepared savoury sauce."},{"name":"Brown Sauce","origin":"England","answer":"condiment","icon":"bottle","fact":"A prepared tangy table sauce."}];
+
+const FACT_POOL = [{"text":"Its flag carries a black double-headed eagle.","answer":"albania","fact":"Albania's red flag bears Skanderbeg's eagle."},{"text":"Its capital is named after a knightly grand master.","answer":"malta","fact":"Valletta honours Jean de Valette."},{"text":"Mother Teresa came from an ethnic family of this nation.","answer":"albania","fact":"She was ethnically Albanian, born in Skopje."},{"text":"Its native tongue descends from Arabic and is an official EU language.","answer":"malta","fact":"Maltese is the only Semitic official EU language."},{"text":"Some 750,000 concrete bunkers were built by a paranoid regime.","answer":"albania","fact":"Hoxha's regime bunkered the whole country."},{"text":"Its prehistoric temples predate Stonehenge and the pyramids.","answer":"malta","fact":"Ġgantija dates to c.3600 BC."},{"text":"Until 1990 it was officially the world's first atheist state.","answer":"albania","fact":"Declared in 1967 under Hoxha."},{"text":"It's among the EU's smallest and most densely populated nations.","answer":"malta","fact":"A big population on just 316 km²."},{"text":"A traditional gesture here can flip the meaning of a nod.","answer":"albania","fact":"A shake can mean yes, a nod no."},{"text":"Its stone cities often double as film sets for elsewhere.","answer":"malta","fact":"Its honey cities stand in for many places."},{"text":"Its currency, the lek, is linked to Alexander the Great.","answer":"albania","fact":"Named for 'Leka' — Alexander."},{"text":"The ruling Knights were expelled by Napoleon in 1798.","answer":"malta","fact":"Taken en route to Egypt."},{"text":"It borders Greece, Montenegro and North Macedonia.","answer":"albania","fact":"A western Balkan state."},{"text":"St Paul is said to have been shipwrecked on its shores.","answer":"malta","fact":"Recorded in Acts of the Apostles."},{"text":"It has coastline on both the Adriatic and Ionian seas.","answer":"albania","fact":"Its riviera spans both."},{"text":"It has no permanent rivers or lakes.","answer":"malta","fact":"The islands rely on desalination."},{"text":"Its mountainous interior includes the 'Accursed Mountains'.","answer":"albania","fact":"The Prokletije range."},{"text":"It speaks English as a co-official language.","answer":"malta","fact":"A legacy of British rule until 1964."},{"text":"Its people call their country 'Shqipëria'.","answer":"albania","fact":"Said to mean 'land of the eagles'."},{"text":"It drives on the left, unusually for the region.","answer":"malta","fact":"A British colonial legacy."},{"text":"It was closed off from the world for decades under communism.","answer":"albania","fact":"One of Europe's most isolated states."},{"text":"Its prehistoric people left mysterious 'cart ruts' in the rock.","answer":"malta","fact":"Misrah Ghar il-Kbir, the 'Clapham Junction'."},{"text":"It has a city named Krujë, a medieval hero's stronghold.","answer":"albania","fact":"Skanderbeg's fortress town."},{"text":"Its blue-windowed boats are called luzzu.","answer":"malta","fact":"Painted with the Eye of Osiris."},{"text":"It produces a famed brandy called Skënderbeu.","answer":"albania","fact":"A national spirit."},{"text":"It hosted the filming of a famous fictional king's landing.","answer":"malta","fact":"Among many productions shot there."},{"text":"Its alphabet was only standardised in 1908.","answer":"albania","fact":"At the Congress of Manastir."},{"text":"It has three official UNESCO World Heritage Sites on tiny land.","answer":"malta","fact":"Including Valletta and the temples."},{"text":"Roughly half its people live abroad as a diaspora.","answer":"albania","fact":"Large communities in Italy, Greece, the US."},{"text":"Its prehistoric 'Sleeping Lady' figurine is world-famous.","answer":"malta","fact":"Found at the Hypogeum."},{"text":"It was the birthplace of Ottoman grand viziers.","answer":"albania","fact":"The Köprülü family among them."},{"text":"Its national day marks a 1964 independence from Britain.","answer":"malta","fact":"21 September."},{"text":"Its riviera town Sarandë faces Corfu across a strait.","answer":"albania","fact":"A short hop from Greece."},{"text":"It has an underground prehistoric necropolis carved in rock.","answer":"malta","fact":"The Ħal Saflieni Hypogeum."},{"text":"Its mountainous north preserves a sworn-virgin tradition.","answer":"albania","fact":"The 'burrnesha'."},{"text":"Its George Cross appears on the national flag.","answer":"malta","fact":"Awarded for WWII bravery."},{"text":"It has the deepest gorge in Europe by some measures.","answer":"albania","fact":"The Osumi or Vjosa canyons."},{"text":"It was a Phoenician, then Roman, then Arab island.","answer":"malta","fact":"A long layered history."},{"text":"Its Lake Ohrid is one of Europe's oldest lakes.","answer":"albania","fact":"Shared with North Macedonia."},{"text":"It has a traditional almond-and-honey sweet, 'qubbajt'.","answer":"malta","fact":"A festa nougat."},{"text":"Its traditional polyphonic singing is UNESCO-listed.","answer":"albania","fact":"Iso-polyphony."},{"text":"Its capital sits on a peninsula between two harbours.","answer":"malta","fact":"Valletta, between Grand and Marsamxett."},{"text":"It has a riviera nicknamed for its Ionian beaches.","answer":"albania","fact":"Around Himarë and Dhërmi."},{"text":"It celebrates a spring festival called Mnarja.","answer":"malta","fact":"A folk harvest festival."},{"text":"Its communist leader ruled for over 40 years.","answer":"albania","fact":"Enver Hoxha."},{"text":"Its prehistoric temple complex is called Ħaġar Qim.","answer":"malta","fact":"Overlooking the sea at the cliffs."},{"text":"It has a UNESCO-listed museum city, Gjirokastër.","answer":"albania","fact":"The 'city of stone'."},{"text":"It has a sister museum city, Berat, 'town of a thousand windows'.","answer":"albania","fact":"Ottoman-era architecture."},{"text":"Its traditional boats bear protective painted eyes.","answer":"malta","fact":"The luzzu's Eye of Horus."},{"text":"It was praised by Lord Byron, who toured its south.","answer":"albania","fact":"He visited Ali Pasha at Tepelenë."}];
+
+const MEAT_POOL = [{"name":"Faggots","answer":"offal","fact":"A real Black Country dish of minced offal — go on, say it with a straight face.","emoji":"🐷"},{"name":"Brisket","answer":"beef","fact":"A proper bit of brisket. Low, slow, and worth the wait.","emoji":"🐄"},{"name":"Chipolatas","answer":"pork","fact":"Little pork sausages. Size isn't everything, apparently.","emoji":"🐷"},{"name":"Lamb's Fry","answer":"offal","fact":"Lamb's liver — 'fry' is the old butcher's word, get your mind out the gutter.","emoji":"🐑"},{"name":"Best End","answer":"lamb","fact":"The best end of lamb — the rack. Butchers do love a cheeky name.","emoji":"🐑"},{"name":"Cumberland","answer":"pork","fact":"A long coiled pork sausage. A proper handful.","emoji":"🐷"},{"name":"Ox Heart","answer":"offal","fact":"Exactly what it says. Big-hearted stuff.","emoji":"🐄"},{"name":"Rump","answer":"beef","fact":"A nice bit of rump. Steady on.","emoji":"🐄"},{"name":"Sweetbreads","answer":"offal","fact":"Not bread, not sweet — it's the thymus gland. The sneakiest item on the grill.","emoji":"🐄"},{"name":"Gammon","answer":"pork","fact":"A cured leg of pork. Not a temperament.","emoji":"🐷"},{"name":"Barnsley Chop","answer":"lamb","fact":"A double loin lamb chop from Yorkshire. A real mouthful.","emoji":"🐑"},{"name":"Tongue","answer":"offal","fact":"Ox tongue, pressed and sliced. Cheeky to the last.","emoji":"🐄"},{"name":"Black Pudding","answer":"offal","fact":"Blood sausage — the moody one on the breakfast grill.","emoji":"🐷"},{"name":"Sirloin","answer":"beef","fact":"Sir Loin himself, knighted by a hungry king (so the tale goes).","emoji":"🐄"},{"name":"Mutton","answer":"lamb","fact":"Lamb's older, wiser, gamier cousin.","emoji":"🐑"},{"name":"Trotter","answer":"pork","fact":"A pig's foot. Put your best one forward.","emoji":"🐷"},{"name":"Kidneys","answer":"offal","fact":"Devilled kidneys — a Victorian grill favourite.","emoji":"🐄"},{"name":"Scrag End","answer":"lamb","fact":"The neck end of lamb. Sounds worse than it tastes.","emoji":"🐑"}];
+
+const BURNLEY_POOLS = {"magnet":[{"type":"magnet","place":"The Market","emoji":"🏪","narr":"Behind the market, a cast-iron drainpipe. You swing the magnet at it…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Cast iron is iron through and through — the magnet clamps on. Ferrous."},{"type":"magnet","place":"The Old Boiler","emoji":"🔧","narr":"A length of copper pipe off a stripped-out boiler. Magnet up…","options":["It sticks","It slips off"],"answer":"It slips off","fact":"Copper's non-ferrous — no magnetism. It slips clean off."},{"type":"magnet","place":"The Building Site","emoji":"🏗️","narr":"A rusty steel girder leaning on the hoarding. Magnet to it…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Structural steel is iron-based. The magnet grabs hard. Ferrous."},{"type":"magnet","place":"The Bathroom Rip-Out","emoji":"🚿","narr":"A pair of brass taps off an old sink. You test them…","options":["It sticks","It slips off"],"answer":"It slips off","fact":"Brass is copper and zinc — non-ferrous. The magnet won't take."},{"type":"magnet","place":"The Yard","emoji":"🪜","narr":"An aluminium ladder somebody's chucked. Magnet on a rung…","options":["It sticks","It slips off"],"answer":"It slips off","fact":"Aluminium is non-ferrous and light as anything. Nothing doing."},{"type":"magnet","place":"The Old Chapel","emoji":"⛪","narr":"A wrought-iron gate, painted black. You lift the magnet…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Wrought iron is nearly pure iron. The magnet bites. Ferrous."},{"type":"magnet","place":"The Rooftops","emoji":"🏠","narr":"Lead flashing peeled off a roof. Heavy stuff. Magnet to it…","options":["It sticks","It slips off"],"answer":"It slips off","fact":"Lead is dense but non-ferrous — the magnet ignores it entirely."},{"type":"magnet","place":"The Larder","emoji":"🥫","narr":"A flattened food 'tin'. Everyone calls it tin, but… magnet on…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"'Tin' cans are actually steel with a thin tin coat. The magnet sticks. Ferrous."},{"type":"magnet","place":"The Back Yard","emoji":"🪣","narr":"A galvanised bucket, dull silvery grey. You test it…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Galvanised just means steel dipped in zinc — still steel underneath. It sticks."},{"type":"magnet","place":"The War Memorial","emoji":"🪦","narr":"A bronze plaque gone green at the edges. Magnet up…","options":["It sticks","It slips off"],"answer":"It slips off","fact":"Bronze is copper and tin — non-ferrous. The magnet falls away."},{"type":"magnet","place":"The Scrap Car","emoji":"🚗","narr":"A chrome bumper off an old motor. Magnet on…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Chrome's just a thin plating — there's steel beneath. The magnet holds. Ferrous."},{"type":"magnet","place":"The Allotment","emoji":"🔩","narr":"A handful of old nails, orange with rust. Magnet over them…","options":["It sticks","It slips off"],"answer":"It sticks","fact":"Nails are steel; rust doesn't stop magnetism. They leap onto the magnet."}],"value":[{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Copper pipe","Aluminium cans"],"answer":"Copper pipe","fact":"Copper's one of the dearest common metals — worth several times aluminium per kilo."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Brass fittings","Aluminium cans"],"answer":"Brass fittings","fact":"Brass (copper + zinc) pays well over aluminium at the yard."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Copper cylinder","Brass taps"],"answer":"Copper cylinder","fact":"Clean copper tops the common-scrap table — above even brass."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Lead flashing","Mild steel"],"answer":"Lead flashing","fact":"Heavy lead pays far more per kilo than ordinary steel."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Stainless steel","Mild steel"],"answer":"Stainless steel","fact":"Stainless fetches a good bit more than plain mild steel."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Aluminium","Mild steel"],"answer":"Aluminium","fact":"Light aluminium still pays more per kilo than common steel."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Copper wire","Lead pipe"],"answer":"Copper wire","fact":"Bright copper wire is one of the best earners — clear of lead."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Brass shells","Lead weights"],"answer":"Brass shells","fact":"Brass edges ahead of lead at most yards."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Copper tank","Stainless sink"],"answer":"Copper tank","fact":"Copper beats stainless on price per kilo, every time."},{"type":"value","place":"The Weigh-In","emoji":"⚖️","narr":"Chuck both on the scales — which pays out more?","options":["Bronze bearings","Mild steel"],"answer":"Bronze bearings","fact":"Bronze (copper + tin) is a non-ferrous earner, well above steel."}],"slang":[{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"A fella reckons he's been 'totting' all day.","options":["Proper lingo","He's having you on"],"answer":"Proper lingo","fact":"'Totting' is genuine trade slang for collecting scrap and junk."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"Someone mentions a bit of 'tatting' down the terraces.","options":["Proper lingo","He's having you on"],"answer":"Proper lingo","fact":"'Tatting' is the real Northern word for scavenging scrap."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"An old boy says he's 'on the knocker' this week.","options":["Proper lingo","He's having you on"],"answer":"Proper lingo","fact":"'On the knocker' is real — going door-to-door buying scrap and metal."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"Your mate's off 'weighing in' a load.","options":["Proper lingo","He's having you on"],"answer":"Proper lingo","fact":"'Weighing in' is genuine — selling your scrap at the yard by weight."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"He calls the whole game 'rag-and-bone'.","options":["Proper lingo","He's having you on"],"answer":"Proper lingo","fact":"'Rag-and-bone' is the classic real term for the scrap-collecting trade."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"A bloke brags about 'clagging the brass'.","options":["Proper lingo","He's having you on"],"answer":"He's having you on","fact":"Made up — there's no such scrap term. He's having you on."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"Someone swears by a good morning's 'snerging'.","options":["Proper lingo","He's having you on"],"answer":"He's having you on","fact":"Pure invention. 'Snerging' isn't a thing. He's pulling your leg."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"A lad claims he's been 'glinting the rat' for years.","options":["Proper lingo","He's having you on"],"answer":"He's having you on","fact":"Nonsense — 'glinting the rat' is made up on the spot."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"He reckons the trick is 'sproating' early.","options":["Proper lingo","He's having you on"],"answer":"He's having you on","fact":"Invented. 'Sproating' is not scrap slang, or any slang."},{"type":"slang","place":"The Tap Room","emoji":"🍺","narr":"Your round-buyer mentions 'bivvy-totting'.","options":["Proper lingo","He's having you on"],"answer":"He's having you on","fact":"'Totting' is real, but 'bivvy-totting' is a made-up mash-up."}],"detect":[{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Heavy, dull grey, soft enough to mark with a thumbnail — old roof flashing.","options":["Lead","Steel","Copper","Aluminium"],"answer":"Lead","fact":"Soft, dense, dull-grey flashing is classic lead."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Reddish-orange, the dearest of the common stuff, off old wiring.","options":["Copper","Brass","Steel","Lead"],"answer":"Copper","fact":"That warm reddish glow is copper — the yard's favourite."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Light as a feather, silvery, the stuff of cans and ladders.","options":["Aluminium","Steel","Zinc","Lead"],"answer":"Aluminium","fact":"Feather-light and silvery — aluminium."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Yellow-gold, off some old taps. Copper mixed with zinc.","options":["Brass","Bronze","Copper","Gold"],"answer":"Brass","fact":"That yellow-gold of taps and fittings is brass."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Silvery, rusts orange in the wet, sticks to a magnet — the commonest of all.","options":["Steel","Aluminium","Lead","Tin"],"answer":"Steel","fact":"Rusts orange, magnetic, everywhere — that's steel."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Golden-brown, off an old ship's propeller. Copper mixed with tin.","options":["Bronze","Brass","Copper","Gold"],"answer":"Bronze","fact":"Golden-brown marine fittings are bronze (copper + tin)."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"A bluish-white coating flaking off a steel bucket.","options":["Zinc","Tin","Lead","Chrome"],"answer":"Zinc","fact":"That sacrificial bluish-white coat is zinc — galvanising."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Mirror-bright plating peeling off some old taps.","options":["Chrome","Steel","Nickel","Tin"],"answer":"Chrome","fact":"That mirror shine is chrome plating."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Whitish powdery corrosion, very light, off old window frames.","options":["Aluminium","Zinc","Lead","Steel"],"answer":"Aluminium","fact":"Light with that whitish bloom — aluminium window frames."},{"type":"detect","place":"The Skip","emoji":"🔦","narr":"Dark grey, surprisingly heavy for its size, an old diving weight.","options":["Lead","Steel","Zinc","Tin"],"answer":"Lead","fact":"Dense and dark grey — lead again."}],"alloy":[{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Brass is copper mixed with which metal?","options":["Zinc","Tin","Lead","Nickel"],"answer":"Zinc","fact":"Brass = copper + zinc. (Copper + tin would be bronze.)"},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Bronze is copper mixed with which metal?","options":["Tin","Zinc","Lead","Iron"],"answer":"Tin","fact":"Bronze = copper + tin — the older of the two alloys."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Steel is iron mixed with a touch of what?","options":["Carbon","Zinc","Tin","Nickel"],"answer":"Carbon","fact":"Steel = iron + a little carbon."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Traditional solder is tin mixed with what?","options":["Lead","Zinc","Copper","Iron"],"answer":"Lead","fact":"Old solder is tin + lead."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Pewter is mostly which metal?","options":["Tin","Lead","Zinc","Copper"],"answer":"Tin","fact":"Pewter is mostly tin."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Stainless steel is steel plus what, for rust resistance?","options":["Chromium","Zinc","Tin","Lead"],"answer":"Chromium","fact":"Stainless = steel + chromium."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Old 'silver' coins are copper mixed with what?","options":["Nickel","Zinc","Tin","Lead"],"answer":"Nickel","fact":"Cupronickel coins are copper + nickel."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Galvanising coats steel in a layer of what?","options":["Zinc","Tin","Chrome","Lead"],"answer":"Zinc","fact":"Galvanising = a zinc coat over steel."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Gunmetal is copper and tin with a bit of what?","options":["Zinc","Lead","Iron","Nickel"],"answer":"Zinc","fact":"Gunmetal = copper + tin + a little zinc."},{"type":"alloy","place":"The Workshop","emoji":"🔧","narr":"Duralumin is aluminium strengthened with what?","options":["Copper","Zinc","Tin","Lead"],"answer":"Copper","fact":"Duralumin = aluminium + copper (and a touch more)."}]};
+
+const JOKE_SHIRT = { name: "Joe's Shirt", hex: "#9CA3AF", answer: "terracotta", joke: true,
+  fact: "After everything? It was Terracotta all along. None of you stood a chance. No points. Pure mischief." };
+
+/* Joe's Harissa bonus — 5 yes/no ingredient questions.
+   One wrong wipes ALL points. Surviving all five earns a bonus. */
+const HARISSA_BONUS = 15;
+const HARISSA_Q = [
+  { ing: "Garlic", inIt: true, note: "Yes — garlic is fundamental to harissa." },
+  { ing: "Caraway seeds", inIt: true, note: "Yes — caraway is a classic harissa spice." },
+  { ing: "Peanuts", inIt: false, note: "No — peanuts have no business in harissa." },
+  { ing: "Cumin", inIt: true, note: "Yes — cumin is a traditional harissa spice." },
+  { ing: "Soy sauce", inIt: false, note: "No — soy sauce is not a harissa ingredient." },
+];
+
+const RANKS = [
+  { min: 0, title: "Tourist", note: "You wandered in. No shame." },
+  { min: 8, title: "Apprentice", note: "Some of this stuck." },
+  { min: 15, title: "Curator", note: "A discerning eye and palate." },
+  { min: 24, title: "Paint Sommelier", note: "Frankly, suspicious expertise." },
+  { min: 34, title: "Grand Polymath", note: "Shades, sauces and statelets — all mastered." },
+];
+
+/* Per-rank share-card styling: gradient, accent, emblem + a one-word motif */
+const RANK_CARD = {
+  "Tourist":        { g: ["#3a4a5a", "#1b232c"], accent: "#9ec8ff", emblem: "🧭", motif: "LOST BUT GAME" },
+  "Apprentice":     { g: ["#5a3f2a", "#241812"], accent: "#E8B84B", emblem: "🔧", motif: "LEARNING THE TRADE" },
+  "Curator":        { g: ["#1f5145", "#0e2620"], accent: "#2EC4B6", emblem: "🔍", motif: "A DISCERNING EYE" },
+  "Paint Sommelier":{ g: ["#3d2456", "#1a0f26"], accent: "#C9A6FF", emblem: "🎨", motif: "SUSPICIOUS EXPERTISE" },
+  "Grand Polymath": { g: ["#5c0d12", "#16080a"], accent: "#FFC93C", emblem: "👑", motif: "ALL MASTERED" },
+};
+
+/* ---- real Pass the Pigs single-pig odds ---- */
+const PIG_FACES = [
+  { pose: "side", dot: false, p: 0.349, label: "Side" },
+  { pose: "side", dot: true, p: 0.302, label: "Side" },
+  { pose: "razorback", dot: false, p: 0.224, label: "Razorback" },
+  { pose: "trotter", dot: false, p: 0.088, label: "Trotter" },
+  { pose: "snouter", dot: false, p: 0.030, label: "Snouter" },
+  { pose: "jowler", dot: false, p: 0.007, label: "Leaning Jowler" },
+];
+const POSE_VAL = { side: 0, razorback: 5, trotter: 5, snouter: 10, jowler: 15 };
+const OINKER_CHANCE = 0.015;
+
+function rollOnePig() {
+  let r = Math.random(), acc = 0;
+  for (const f of PIG_FACES) { acc += f.p; if (r <= acc) return f; }
+  return PIG_FACES[0];
+}
+/* returns {type, points, a, b, label} ; type: oinker|pigout|score */
+function rollPigs() {
+  if (Math.random() < OINKER_CHANCE) return { type: "oinker", points: 0, label: "OINKER!" };
+  const a = rollOnePig(), b = rollOnePig();
+  // Pig Out: both plain side, one dot-up one dot-down.
+  // Artificially softened: only 75% of natural Pig Outs actually trigger;
+  // the spared 25% are quietly downgraded to a Sider to lure players in.
+  if (a.pose === "side" && b.pose === "side") {
+    if (a.dot !== b.dot) {
+      if (Math.random() < 0.75) return { type: "pigout", points: 0, a, b, label: "Pig Out" };
+      return { type: "score", points: 1, a, b, label: "Sider" };
+    }
+    return { type: "score", points: 1, a, b, label: "Sider" };
+  }
+  // doubles
+  if (a.pose === b.pose && a.pose !== "side") {
+    const dbl = { razorback: 20, trotter: 20, snouter: 40, jowler: 60 }[a.pose];
+    return { type: "score", points: dbl, a, b, label: "Double " + a.label };
+  }
+  // mixed sum
+  const pts = POSE_VAL[a.pose] + POSE_VAL[b.pose];
+  const lbl = [a.label, b.label].filter((x) => x !== "Side").join(" + ") || "Sider";
+  return { type: "score", points: pts, a, b, label: lbl };
+}
+
+/* High-quality pig in five real resting poses. */
+function Pig({ pose = "side", dotUp = true, size = 110, cls = "" }) {
+  const P = "#F4A9C0", PD = "#E27DA0", PS = "#FFD2E0", SNOUT = "#E985A6", HOOF = "#7A4A56", EYE = "#3A2230";
+  const gid = "pg" + pose + (dotUp ? "1" : "0");
+  let inner;
+  if (pose === "side") {
+    inner = (
+      <g>
+        <ellipse cx="60" cy="62" rx="46" ry="26" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M20 70 q-4 14 4 16 M34 74 q-3 12 4 14 M86 74 q4 12 -3 14 M100 70 q5 13 -3 15" stroke={PD} strokeWidth="9" strokeLinecap="round" fill="none" />
+        <ellipse cx="22" cy="50" rx="16" ry="14" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M24 40 q-3 -11 7 -11 q5 1 4 9 Z" fill={PD} stroke={PD} strokeWidth="1.5" opacity="0.85" />
+        <path d="M12 40 q-6 -10 4 -12 q6 -1 6 8 Z" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <ellipse cx="10" cy="52" rx="6" ry="7" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <circle cx="8.5" cy="50" r="1.4" fill={EYE} /><circle cx="12" cy="54" r="1.4" fill={EYE} />
+        <circle cx="20" cy="46" r="2.2" fill={EYE} />
+        <path d="M104 58 q12 -2 8 8 q-2 8 -10 4" stroke={PD} strokeWidth="4" fill="none" strokeLinecap="round" />
+        {dotUp && <circle cx="64" cy="48" r="3" fill={PD} />}
+      </g>
+    );
+  } else if (pose === "razorback") {
+    inner = (
+      <g>
+        <ellipse cx="60" cy="64" rx="42" ry="24" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M40 44 l-6 -20 M54 40 l-3 -22 M68 40 l3 -22 M82 44 l6 -20" stroke={PD} strokeWidth="9" strokeLinecap="round" />
+        <circle cx="34" cy="24" r="4" fill={HOOF} /><circle cx="51" cy="18" r="4" fill={HOOF} />
+        <circle cx="71" cy="18" r="4" fill={HOOF} /><circle cx="88" cy="24" r="4" fill={HOOF} />
+        <ellipse cx="60" cy="80" rx="30" ry="7" fill={PD} opacity="0.45" />
+        <path d="M104 60 q12 -2 8 8 q-2 8 -10 4" stroke={PD} strokeWidth="4" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  } else if (pose === "trotter") {
+    inner = (
+      <g>
+        <ellipse cx="58" cy="46" rx="40" ry="22" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <rect x="28" y="62" width="9" height="22" rx="4" fill={PD} /><rect x="44" y="64" width="9" height="22" rx="4" fill={PD} />
+        <rect x="64" y="64" width="9" height="22" rx="4" fill={PD} /><rect x="80" y="62" width="9" height="22" rx="4" fill={PD} />
+        <rect x="28" y="80" width="9" height="6" rx="2" fill={HOOF} /><rect x="44" y="82" width="9" height="6" rx="2" fill={HOOF} />
+        <rect x="64" y="82" width="9" height="6" rx="2" fill={HOOF} /><rect x="80" y="80" width="9" height="6" rx="2" fill={HOOF} />
+        <ellipse cx="96" cy="40" rx="15" ry="13" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M99 30 q4 -11 -6 -11 q-5 1 -3 9 Z" fill={PD} stroke={PD} strokeWidth="1.5" opacity="0.85" />
+        <path d="M88 28 q-4 -10 5 -10 q5 1 3 9 Z" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <ellipse cx="106" cy="42" rx="7" ry="8" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <circle cx="104" cy="40" r="1.5" fill={EYE} /><circle cx="108" cy="44" r="1.5" fill={EYE} />
+        <circle cx="94" cy="36" r="2.4" fill={EYE} />
+        <path d="M20 38 q-12 -2 -8 8 q2 8 10 4" stroke={PD} strokeWidth="4" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  } else if (pose === "snouter") {
+    inner = (
+      <g>
+        <path d="M40 80 Q44 30 70 34 Q104 38 98 78 Z" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <ellipse cx="42" cy="78" rx="13" ry="11" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M44 66 q-6 -9 2 -12 q5 -1 6 7 Z" fill={PD} stroke={PD} strokeWidth="1.5" opacity="0.85" />
+        <ellipse cx="38" cy="86" rx="7" ry="6" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <circle cx="36" cy="85" r="1.4" fill={EYE} /><circle cx="40" cy="87" r="1.4" fill={EYE} />
+        <circle cx="46" cy="70" r="2.4" fill={EYE} />
+        <path d="M34 66 q-8 -8 -2 -12 q6 -3 8 6 Z" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <path d="M70 30 l4 -16 M82 32 l8 -12" stroke={PD} strokeWidth="9" strokeLinecap="round" />
+        <path d="M100 50 q12 0 8 10 q-3 7 -10 3" stroke={PD} strokeWidth="4" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  } else {
+    inner = (
+      <g transform="rotate(-18 60 60)">
+        <path d="M40 80 Q44 30 70 34 Q104 38 98 78 Z" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <ellipse cx="42" cy="78" rx="14" ry="12" fill={`url(#${gid})`} stroke={PD} strokeWidth="2" />
+        <path d="M48 66 q-5 -10 3 -12 q5 -1 6 8 Z" fill={PD} stroke={PD} strokeWidth="1.5" opacity="0.85" />
+        <path d="M30 80 q-10 -2 -8 8 q2 7 9 4 Z" fill={P} stroke={PD} strokeWidth="1.5" />
+        <ellipse cx="38" cy="86" rx="7" ry="6" fill={SNOUT} stroke={PD} strokeWidth="1.5" />
+        <circle cx="36" cy="85" r="1.4" fill={EYE} /><circle cx="40" cy="87" r="1.4" fill={EYE} />
+        <circle cx="48" cy="68" r="2.4" fill={EYE} />
+        <path d="M72 30 l4 -16 M84 32 l8 -12" stroke={PD} strokeWidth="9" strokeLinecap="round" />
+      </g>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 100" className={cls}
+      style={{ filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.35))" }}>
+      <defs>
+        <radialGradient id={gid} cx="40%" cy="35%" r="75%">
+          <stop offset="0%" stopColor={PS} /><stop offset="70%" stopColor={P} /><stop offset="100%" stopColor={PD} />
+        </radialGradient>
+      </defs>
+      {inner}
+    </svg>
+  );
+}
+
+/* Terracotta flannel/check shirt for the Joe's Shirt gag. */
+function Flannel({ size = 150 }) {
+  const T = "#C65D3B", TD = "#9E4427", TL = "#E2725B", TLL = "#EE8C6E", BTN = "#F3D9C6";
+  return (
+    <svg width={size} height={size * 0.86} viewBox="0 0 120 104" style={{ filter: "drop-shadow(0 4px 7px rgba(0,0,0,0.4))" }}>
+      <defs>
+        <clipPath id="shirtClip">
+          <path d="M42 14 L30 20 L14 30 L22 46 L30 42 L30 96 L90 96 L90 42 L98 46 L106 30 L90 20 L78 14 L72 22 Q60 32 48 22 Z" />
+        </clipPath>
+      </defs>
+      {/* base */}
+      <path d="M42 14 L30 20 L14 30 L22 46 L30 42 L30 96 L90 96 L90 42 L98 46 L106 30 L90 20 L78 14 L72 22 Q60 32 48 22 Z" fill={T} stroke={TD} strokeWidth="2" />
+      {/* tartan stripes */}
+      <g clipPath="url(#shirtClip)">
+        {[14, 30, 46, 62, 78, 94].map((y) => <rect key={"h" + y} x="0" y={y} width="120" height="6" fill={TD} opacity="0.55" />)}
+        {[20, 40, 60, 80, 100].map((x) => <rect key={"v" + x} x={x} y="0" width="6" height="104" fill={TLL} opacity="0.4" />)}
+        {[14, 30, 46, 62, 78, 94].map((y) => <rect key={"h2" + y} x="0" y={y + 2} width="120" height="2" fill={TL} opacity="0.7" />)}
+      </g>
+      {/* collar */}
+      <path d="M48 22 Q60 32 72 22 L66 34 Q60 40 54 34 Z" fill={TL} stroke={TD} strokeWidth="2" />
+      {/* placket + buttons */}
+      <rect x="57" y="34" width="6" height="60" fill={TD} opacity="0.5" />
+      {[42, 56, 70, 84].map((cy) => <circle key={cy} cx="60" cy={cy} r="2.4" fill={BTN} />)}
+      {/* cuffs */}
+      <rect x="14" y="40" width="14" height="8" rx="2" fill={TL} stroke={TD} strokeWidth="1.5" />
+      <rect x="92" y="40" width="14" height="8" rx="2" fill={TL} stroke={TD} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function Chilli({ size = 70 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 80 80" style={{ filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.35))" }}>
+      <path d="M40 12 q4 -6 10 -5 q-3 3 -2 6" fill="none" stroke="#3F8F3F" strokeWidth="4" strokeLinecap="round" />
+      <path d="M40 14 Q58 18 58 44 Q58 70 38 70 Q44 56 40 40 Q36 26 40 14 Z" fill="#D6202B" stroke="#9E1119" strokeWidth="2.5" />
+      <path d="M44 22 Q52 30 50 46 Q49 56 44 62" fill="none" stroke="#F2727A" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+    </svg>
+  );
+}
+
+function Moon({ size = 150, watching = true, caught = false, blink = false }) {
+  const eyeOpen = watching && !blink;
+  const glow = caught ? "#FF5555AA" : eyeOpen ? "#9ec8ffcc" : "#2a2a4033";
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" style={{ filter: `drop-shadow(0 0 22px ${glow})`, transition: "filter 0.25s" }}>
+      <defs>
+        <radialGradient id="moonG" cx="34%" cy="30%" r="78%">
+          <stop offset="0%" stopColor="#FBF7E6" /><stop offset="65%" stopColor={caught ? "#F3D27A" : "#Dfe0c8"} /><stop offset="100%" stopColor="#9aa088" />
+        </radialGradient>
+        <mask id="cres">
+          <rect x="0" y="0" width="120" height="120" fill="black" />
+          <circle cx="58" cy="60" r="46" fill="white" />
+          <circle cx="84" cy="50" r="42" fill="black" />
+        </mask>
+      </defs>
+      {/* crescent body */}
+      <g mask="url(#cres)">
+        <circle cx="58" cy="60" r="46" fill="url(#moonG)" />
+        <circle cx="40" cy="46" r="6" fill="#CFCFAE" opacity="0.5" />
+        <circle cx="46" cy="78" r="8" fill="#CFCFAE" opacity="0.45" />
+        <circle cx="34" cy="64" r="4" fill="#CFCFAE" opacity="0.5" />
+      </g>
+      {/* spooky face on the thick (left) side of the crescent */}
+      {eyeOpen ? (
+        <g>
+          <ellipse cx="44" cy="50" rx="5.5" ry={caught ? 9 : 7} fill="#2A2418" />
+          <circle cx="45" cy={caught ? 49 : 48} r="2" fill={caught ? "#FF5555" : "#fff"} />
+        </g>
+      ) : (
+        <path d="M38 50 Q44 54 50 50" stroke="#2A2418" strokeWidth="3" fill="none" strokeLinecap="round" />
+      )}
+      {/* brow for menace */}
+      <path d="M37 42 L51 45" stroke="#2A2418" strokeWidth="2.5" strokeLinecap="round" opacity={eyeOpen ? 0.9 : 0.4} />
+      {/* mouth */}
+      {caught
+        ? <ellipse cx="46" cy="74" rx="6" ry="8" fill="#2A2418" />
+        : eyeOpen
+          ? <path d="M40 72 Q47 78 53 71" stroke="#2A2418" strokeWidth="3" fill="none" strokeLinecap="round" />
+          : <path d="M41 74 Q47 71 53 74" stroke="#2A2418" strokeWidth="3" fill="none" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
+function StarField() {
+  const stars = [[12, 18, 1.4], [28, 9, 1], [44, 22, 1.2], [70, 12, 1], [86, 24, 1.5], [92, 50, 1], [8, 60, 1.1], [18, 84, 1.3], [80, 80, 1.2], [62, 90, 1], [50, 70, 0.9], [34, 52, 1]];
+  return (
+    <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, zIndex: 0, opacity: 0.5 }}>
+      {stars.map((s, i) => <circle key={i} cx={s[0]} cy={s[1]} r={s[2]} fill="#FFF6D0" opacity={0.5 + (i % 3) * 0.2} />)}
+    </svg>
+  );
+}
+
+function Eagle({ mood = "idle", size = 64 }) {
+  const eyeY = mood === "cheer" ? 28 : 30;
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      <g fill={CREAM} stroke={CREAM}>
+        <path d="M50 46 Q44 40 40 30 Q36 20 28 18 Q34 26 32 32 Q26 28 20 30 Q28 32 30 38 Q24 38 22 44 Q34 42 38 48 Z" />
+        <path d="M50 46 Q56 40 60 30 Q64 20 72 18 Q66 26 68 32 Q74 28 80 30 Q72 32 70 38 Q76 38 78 44 Q66 42 62 48 Z" />
+        <path d="M38 48 Q50 52 62 48 Q64 64 50 78 Q36 64 38 48 Z" />
+      </g>
+      <circle cx="35" cy={eyeY} r="3" fill={RED} /><circle cx="65" cy={eyeY} r="3" fill={RED} />
+      <path d="M33 34 L37 34" stroke={GOLD} strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M63 34 L67 34" stroke={GOLD} strokeWidth="2.5" strokeLinecap="round" />
+      {mood === "cheer" && <path d="M22 16 L18 10 M78 16 L82 10" stroke={GOLD} strokeWidth="2.5" strokeLinecap="round" />}
+      {mood === "wince" && <path d="M44 62 Q50 58 56 62" stroke={RED} strokeWidth="2.5" fill="none" strokeLinecap="round" />}
+      {mood === "smug" && <path d="M44 60 Q50 64 56 60" stroke={GOLD} strokeWidth="2.5" fill="none" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
+function FoodIcon({ type, color }) {
+  const s = { width: 64, height: 64 };
+  switch (type) {
+    case "jar": return <svg {...s} viewBox="0 0 60 60"><rect x="18" y="8" width="24" height="6" rx="2" fill={color} /><rect x="20" y="14" width="20" height="38" rx="5" fill="none" stroke={color} strokeWidth="3.5" /><rect x="23" y="28" width="14" height="9" rx="2" fill={color} opacity="0.45" /></svg>;
+    case "bottle": return <svg {...s} viewBox="0 0 60 60"><rect x="26" y="8" width="8" height="8" fill={color} /><path d="M24 16 Q24 22 22 26 Q20 30 20 38 L20 50 Q20 53 23 53 L37 53 Q40 53 40 50 L40 38 Q40 30 38 26 Q36 22 36 16 Z" fill="none" stroke={color} strokeWidth="3.5" /></svg>;
+    case "shaker": return <svg {...s} viewBox="0 0 60 60"><path d="M20 24 Q20 18 30 18 Q40 18 40 24 L40 50 Q40 53 37 53 L23 53 Q20 53 20 50 Z" fill="none" stroke={color} strokeWidth="3.5" /><circle cx="26" cy="24" r="1.6" fill={color} /><circle cx="34" cy="24" r="1.6" fill={color} /><circle cx="30" cy="22" r="1.6" fill={color} /></svg>;
+    case "bowl": return <svg {...s} viewBox="0 0 60 60"><path d="M14 30 Q14 48 30 48 Q46 48 46 30 Z" fill="none" stroke={color} strokeWidth="3.5" /><path d="M22 26 Q24 21 26 26 M30 24 Q32 19 34 24" stroke={color} strokeWidth="2.5" fill="none" /></svg>;
+    case "tube": return <svg {...s} viewBox="0 0 60 60"><rect x="22" y="10" width="16" height="40" rx="6" fill="none" stroke={color} strokeWidth="3.5" /><rect x="27" y="6" width="6" height="6" fill={color} /></svg>;
+    default: return null;
+  }
+}
+
+function Flag({ country, size = 64 }) {
+  if (country === "albania") {
+    return (
+      <svg width={size} height={size * 0.7} viewBox="0 0 100 70" style={{ borderRadius: 8 }}>
+        <rect width="100" height="70" fill={RED} />
+        <g transform="translate(50,35) scale(0.42)" fill={BLACK}>
+          <path d="M0 -8 Q-10 -20 -22 -26 Q-14 -14 -18 -6 Q-30 -12 -40 -8 Q-28 -4 -26 4 Q-36 6 -38 16 Q-22 12 -14 20 L0 6 Z" />
+          <path d="M0 -8 Q10 -20 22 -26 Q14 -14 18 -6 Q30 -12 40 -8 Q28 -4 26 4 Q36 6 38 16 Q22 12 14 20 L0 6 Z" />
+          <path d="M-14 20 Q0 28 14 20 Q18 46 0 60 Q-18 46 -14 20 Z" />
+        </g>
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size * 0.7} viewBox="0 0 100 70" style={{ borderRadius: 8 }}>
+      <rect width="50" height="70" fill="#FFFFFF" /><rect x="50" width="50" height="70" fill="#CF142B" />
+      <rect x="8" y="9" width="15" height="15" fill="none" stroke="#C0C0C0" strokeWidth="2.5" />
+      <path d="M11.5 16.5 h8 M15.5 12.5 v8" stroke="#A0A0A0" strokeWidth="2.5" />
+    </svg>
+  );
+}
+
+function Confetti({ show }) {
+  if (!show) return null;
+  const cols = [RED, GOLD, PINK, TEAL, CREAM];
+  return (
+    <div style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden", zIndex: 5 }}>
+      {Array.from({ length: 18 }).map((_, i) => (
+        <div key={i} className="conf" style={{ position: "absolute", top: 0, left: `${(i / 18) * 100}%`, width: 9, height: 9, borderRadius: i % 2 ? "50%" : 2, backgroundColor: cols[i % cols.length], animationDelay: `${(i % 6) * 0.05}s` }} />
+      ))}
+    </div>
+  );
+}
+
+function BgDecor() {
+  return (
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+      <div className="spin" style={{ position: "absolute", top: -60, right: -60, width: 180, height: 180, borderRadius: "42% 58% 60% 40%", background: `${RED}22` }} />
+      <div className="spin" style={{ position: "absolute", bottom: -50, left: -50, width: 150, height: 150, borderRadius: "60% 40% 45% 55%", background: `${GOLD}18`, animationDirection: "reverse" }} />
+    </div>
+  );
+}
+
+function TripleTrial() {
+  const [screen, setScreen] = useState("intro"); // intro|roundIntro|play|gamble|recap
+  const [rounds, setRounds] = useState([]);
+  const [roundIdx, setRoundIdx] = useState(0);
+  const [qIdx, setQIdx] = useState(0);
+  const [score, setScore] = useState(0);       // banked total
+  const [roundScore, setRoundScore] = useState(0); // points earned this round (pre-bank)
+  const [streak, setStreak] = useState(0);
+  const [phase, setPhase] = useState("guess"); // guess|reveal
+  const [lastCorrect, setLastCorrect] = useState(false);
+  const [lastGain, setLastGain] = useState(0);
+  const [isJoke, setIsJoke] = useState(false);
+  const [seen, setSeen] = useState([]);
+  const [shake, setShake] = useState(false);
+
+  // gamble state
+  const [pigPot, setPigPot] = useState(0);
+  const [rolling, setRolling] = useState(false);
+  const [lastRoll, setLastRoll] = useState(null);
+  const [gambleMsg, setGambleMsg] = useState("");
+  const [wiped, setWiped] = useState(false);
+  const [gambleOver, setGambleOver] = useState(false);
+
+  // persona gate + harissa bonus
+  const [persona, setPersona] = useState(null);
+  const [gateDone, setGateDone] = useState(false);
+  const [harIdx, setHarIdx] = useState(0);
+  const [harPhase, setHarPhase] = useState("ask"); // ask | reveal
+  const [harLastOk, setHarLastOk] = useState(false);
+  const [harFailed, setHarFailed] = useState(false);
+
+  // moon round
+  const [moonWatching, setMoonWatching] = useState(true);
+  const [moonProgress, setMoonProgress] = useState(0);
+  const [moonCaught, setMoonCaught] = useState(false);
+  const [moonSafe, setMoonSafe] = useState(false);
+  const [moonStarted, setMoonStarted] = useState(false);
+  const [moonBlink, setMoonBlink] = useState(false);
+  const [moonEarned, setMoonEarned] = useState(0);
+  const [honestyAnswer, setHonestyAnswer] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [shareText, setShareText] = useState("");
+  const [shareImg, setShareImg] = useState("");
+  const moonTimer = useRef(null);
+  const moonWatchRef = useRef(true);
+  const moonActiveRef = useRef(false);
+  const moonProgRef = useRef(0);
+  const moonBlinkTimers = useRef([]);
+
+  function buildRounds() {
+    return [
+      { key: "food", title: "Round 1", subtitle: "Condiment or Seasoning?", options: ["condiment", "seasoning"],
+        rule: "SEASONING = a dry blend/spice added while cooking or sprinkled on. CONDIMENT = a prepared wet sauce or paste added to finished food, usually at the table. Judged by primary traditional use.",
+        data: pick(FOOD_POOL, 6) },
+      { key: "country", title: "Round 2", subtitle: "Albania or Malta?", options: ["albania", "malta"],
+        rule: "An obscure fact appears. Albania or Malta? Two small Mediterranean nations, forever confused. Watch the tug-of-war as you go.",
+        data: pick(FACT_POOL, 6) },
+      { key: "burnley", title: "Round 3", subtitle: "A Day Out in Burnley", options: [],
+        rule: "Five stops on a day's scrapping round Burnley. A magnet test, a weigh-in, some tap-room banter, a mystery off the skip and a workshop poser. Make the call at each stop.",
+        data: pick(["magnet", "value", "slang", "detect", "alloy"], 5).map((cat) => pick(BURNLEY_POOLS[cat], 1)[0]) },
+      { key: "colour", title: "Round 4", subtitle: "Name That Shade", options: ["blue", "grey", "brown"],
+        rule: "A real but obscurely-named colour appears. Guess from the NAME alone — blue, grey, or brown? The swatch is revealed only after you choose. (A cheeky bonus closes the round…)",
+        data: pick(COLOUR_POOL, 5).concat(JOKE_SHIRT) },
+      { key: "meat", title: "Round 5", subtitle: "Mixed Grill", options: ["pork", "beef", "lamb", "offal"],
+        rule: "Names off a proper British grill — some sound ruder than they are. Which animal did each come from? Pork, beef, lamb, or offal? Eyes up, minds out the gutter.",
+        data: pick(MEAT_POOL, 6) },
+    ];
+  }
+
+  function startGame() {
+    setRounds(buildRounds());
+    setRoundIdx(0); setQIdx(0); setScore(0); setRoundScore(0); setStreak(0);
+    setPhase("guess"); setSeen([]); setWiped(false);
+    setPersona(null); setGateDone(false); setHarIdx(0); setHarPhase("ask"); setHarFailed(false);
+    setMoonStarted(false); setMoonCaught(false); setMoonSafe(false); setMoonProgress(0); setCopied(false);
+    setMoonBlink(false); setMoonEarned(0); setHonestyAnswer(null); setShareText(""); setShareImg("");
+    moonActiveRef.current = false; moonProgRef.current = 0; moonWatchRef.current = true; clearMoonTimers();
+    setScreen("roundIntro");
+  }
+  function beginRound() { setQIdx(0); setPhase("guess"); setRoundScore(0); setScreen("play"); }
+
+  const round = rounds[roundIdx];
+  const item = round?.data[qIdx];
+
+  function guess(opt) {
+    if (phase !== "guess") return;
+    const joke = !!item.joke;
+    const correct = !joke && opt === item.answer;
+    setIsJoke(joke); setLastCorrect(correct); setPhase("reveal");
+    let gain = 0;
+    if (joke) {
+      // no points either way; reset streak softly (doesn't punish)
+    } else if (correct) {
+      gain = 1; const ns = streak + 1; if (ns % 3 === 0) gain += 1;
+      setStreak(ns); setRoundScore((r) => r + gain);
+    } else {
+      setStreak(0); setShake(true); setTimeout(() => setShake(false), 320);
+    }
+    setLastGain(gain);
+    setSeen((l) => [...l, { item, correct, joke }]);
+  }
+
+  function next() {
+    if (qIdx + 1 < round.data.length) { setQIdx(qIdx + 1); setPhase("guess"); }
+    else {
+      // end of round -> gamble offer
+      setPigPot(0); setLastRoll(null); setGambleMsg(""); setRolling(false); setGambleOver(false);
+      setScreen("gamble");
+    }
+  }
+
+  function bankRound() {
+    setScore((s) => s + roundScore + pigPot);
+    advanceAfterGamble();
+  }
+  function advanceAfterGamble() {
+    // After the condiment round, run the persona gate (Harissa for Joe) before continuing.
+    if (round.key === "food" && !gateDone) { setScreen("identity"); return; }
+    if (roundIdx + 1 < rounds.length) { setRoundIdx(roundIdx + 1); setScreen("roundIntro"); }
+    else { setMoonStarted(false); setScreen("moon"); }
+  }
+
+  function choosePersona(p) {
+    setPersona(p); setGateDone(true);
+    if (p === "Joe") {
+      setHarIdx(0); setHarPhase("ask"); setHarFailed(false);
+      setScreen("harissa");
+    } else {
+      proceedAfterGate();
+    }
+  }
+  function proceedAfterGate() {
+    // Resume the normal round sequence from wherever the food round sat.
+    const foodIdx = rounds.findIndex((r) => r.key === "food");
+    if (foodIdx + 1 < rounds.length) { setRoundIdx(foodIdx + 1); setScreen("roundIntro"); }
+    else setScreen("recap");
+  }
+  function harAnswer(saidYes) {
+    if (harPhase !== "ask") return;
+    const q = HARISSA_Q[harIdx];
+    const ok = saidYes === q.inIt;
+    setHarLastOk(ok); setHarPhase("reveal");
+    if (!ok) { setScore(0); setRoundScore(0); setHarFailed(true); }
+  }
+  function harNext() {
+    if (harFailed) { proceedAfterGate(); return; }
+    if (harIdx + 1 < HARISSA_Q.length) { setHarIdx(harIdx + 1); setHarPhase("ask"); }
+    else { setScore((s) => s + HARISSA_BONUS); proceedAfterGate(); }
+  }
+
+  function doRoll() {
+    if (rolling || gambleOver) return;
+    setRolling(true); setGambleMsg("");
+    const result = rollPigs();
+    setTimeout(() => {
+      setLastRoll(result);
+      setRolling(false);
+      if (result.type === "oinker") {
+        // Oinker zeroes everything earned UP TO NOW, but you carry on and can score again.
+        setScore(0); setRoundScore(0); setPigPot(0); setGambleOver(true);
+        setGambleMsg("OINKER! Your points so far are wiped — but you can earn again from here.");
+      } else if (result.type === "pigout") {
+        // Pig Out ends the gamble. Pot lost; round score is banked automatically.
+        setPigPot(0); setGambleOver(true);
+        setScore((s) => s + roundScore);
+        setGambleMsg("Pig Out! Your gambled pigs vanish — but your round score is banked.");
+      } else {
+        setPigPot((p) => p + result.points);
+        setGambleMsg(`${result.label} — +${result.points} pig points!`);
+      }
+    }, 720);
+  }
+
+  const MOON_GOAL = 6; // creeps needed to reach safety
+  const MOON_BONUS = 20;
+
+  function clearMoonTimers() {
+    clearTimeout(moonTimer.current);
+    moonBlinkTimers.current.forEach(clearTimeout);
+    moonBlinkTimers.current = [];
+  }
+  function scheduleWatch() {
+    const isWatching = moonWatchRef.current;
+    // Watching stays a while; the safe (shut-eye) window is short and snappy — a test of speed.
+    const dur = isWatching ? 1000 + Math.random() * 1500 : 360 + Math.random() * 420;
+    moonTimer.current = setTimeout(() => {
+      if (!moonActiveRef.current) return;
+      moonWatchRef.current = !moonWatchRef.current;
+      setMoonWatching(moonWatchRef.current);
+      scheduleWatch();
+    }, dur);
+  }
+  function scheduleBlinks() {
+    const n = 1 + Math.floor(Math.random() * 2); // 1 or 2
+    for (let i = 0; i < n; i++) {
+      const at = 2500 + Math.random() * 8000;
+      moonBlinkTimers.current.push(setTimeout(() => {
+        if (!moonActiveRef.current) return;
+        setMoonBlink(true);
+        moonBlinkTimers.current.push(setTimeout(() => setMoonBlink(false), 180));
+      }, at));
+    }
+  }
+
+  function startMoon() {
+    clearMoonTimers();
+    moonWatchRef.current = true; moonProgRef.current = 0; moonActiveRef.current = true;
+    setMoonWatching(true); setMoonProgress(0); setMoonCaught(false); setMoonSafe(false); setMoonStarted(true); setMoonBlink(false); setMoonEarned(0);
+    scheduleWatch();
+    scheduleBlinks();
+  }
+  function creep() {
+    if (!moonActiveRef.current) return;
+    if (moonWatchRef.current) {
+      moonActiveRef.current = false;
+      clearMoonTimers();
+      setMoonCaught(true);
+    } else {
+      const np = moonProgRef.current + 1;
+      moonProgRef.current = np;
+      setMoonProgress(np);
+      if (np >= MOON_GOAL) {
+        moonActiveRef.current = false;
+        clearMoonTimers();
+        setMoonSafe(true); setMoonEarned(MOON_BONUS); setScore((s) => s + MOON_BONUS);
+      }
+    }
+  }
+  // tidy up timers if the component unmounts
+  useEffect(() => () => clearMoonTimers(), []);
+
+  function finishMoon() { setScreen("moonhonesty"); }
+  function answerHonesty(yes) {
+    if (yes) { setScore((s) => s + moonEarned); }
+    setHonestyAnswer(yes ? "yes" : "no");
+  }
+
+  function buildShareText() {
+    const r = [...RANKS].reverse().find((x) => score >= x.min) || RANKS[0];
+    const moonLine = moonSafe ? " Survived the moon." : moonCaught ? " (Caught by the moon.)" : "";
+    return `🌙 Night Time Boys — I scored ${score} pts (${seen.filter((s) => s.correct).length}/${totalQs} right) and ranked ${r.title}.${moonLine} Beat that.`;
+  }
+
+  function drawShareCard() {
+    const r = [...RANKS].reverse().find((x) => score >= x.min) || RANKS[0];
+    const c = RANK_CARD[r.title] || RANK_CARD["Tourist"];
+    const W = 1080, H = 1080;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+
+    // background gradient
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, c.g[0]); g.addColorStop(1, c.g[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // vignette
+    const rg = ctx.createRadialGradient(W / 2, H * 0.42, 120, W / 2, H * 0.42, 760);
+    rg.addColorStop(0, "rgba(255,255,255,0.05)"); rg.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+
+    // starfield
+    ctx.save();
+    for (let i = 0; i < 70; i++) {
+      const x = (Math.sin(i * 12.9898) * 43758.5) % 1, y = (Math.sin(i * 78.233) * 43758.5) % 1;
+      const px = Math.abs(x) * W, py = Math.abs(y) * H * 0.95;
+      ctx.globalAlpha = 0.15 + (Math.abs(x) * 0.5);
+      ctx.fillStyle = "#FFF6D0";
+      ctx.beginPath(); ctx.arc(px, py, 1 + Math.abs(y) * 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // double border frame
+    ctx.strokeStyle = c.accent; ctx.lineWidth = 6; ctx.strokeRect(46, 46, W - 92, H - 92);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 2; ctx.strokeRect(62, 62, W - 124, H - 124);
+
+    ctx.textAlign = "center";
+
+    // header
+    ctx.fillStyle = "rgba(255,243,233,0.8)";
+    ctx.font = "700 38px Outfit, Arial, sans-serif";
+    ctx.fillText("🌙  N I G H T   T I M E   B O Y S", W / 2, 150);
+
+    // emblem medallion
+    ctx.beginPath(); ctx.arc(W / 2, 360, 130, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.30)"; ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = c.accent; ctx.stroke();
+    ctx.font = "150px Arial, sans-serif";
+    ctx.fillStyle = "#fff";
+    ctx.fillText(c.emblem, W / 2, 412);
+
+    // motif strip
+    ctx.fillStyle = c.accent;
+    ctx.font = "700 30px JetBrains Mono, monospace";
+    ctx.fillText(c.motif, W / 2, 545);
+
+    // rank title (auto-fit)
+    ctx.fillStyle = "#FFF3E9";
+    let size = 110;
+    ctx.font = `800 ${size}px Outfit, Arial Black, sans-serif`;
+    while (ctx.measureText(r.title.toUpperCase()).width > W - 180 && size > 50) {
+      size -= 4; ctx.font = `800 ${size}px Outfit, Arial Black, sans-serif`;
+    }
+    ctx.fillText(r.title.toUpperCase(), W / 2, 660);
+
+    // score
+    ctx.fillStyle = c.accent;
+    ctx.font = "800 150px Outfit, Arial Black, sans-serif";
+    ctx.fillText(String(score), W / 2, 830);
+    ctx.fillStyle = "rgba(255,243,233,0.75)";
+    ctx.font = "600 40px Fredoka, Arial, sans-serif";
+    ctx.fillText(`POINTS · ${seen.filter((s) => s.correct).length}/${totalQs} RIGHT`, W / 2, 888);
+
+    // moon status
+    if (moonSafe || moonCaught) {
+      ctx.font = "500 34px Fredoka, Arial, sans-serif";
+      ctx.fillStyle = moonSafe ? "#FFC93C" : "#FF6B6B";
+      ctx.fillText(moonSafe ? "🌙 Survived the moon" : "🌙 Caught by the moon", W / 2, 950);
+    }
+
+    // footer
+    ctx.fillStyle = "rgba(255,243,233,0.6)";
+    ctx.font = "600 34px Fredoka, Arial, sans-serif";
+    ctx.fillText("Beat that.", W / 2, 1010);
+
+    return cv;
+  }
+
+  function shareResult() {
+    setShareText(buildShareText());
+    let cv;
+    try { cv = drawShareCard(); } catch (e) { cv = null; }
+    if (!cv) return;
+    const dataUrl = cv.toDataURL("image/png");
+    setShareImg(dataUrl); // always show the image so it can be long-pressed to copy/save
+
+    // best-effort copy the PNG to clipboard
+    try {
+      if (cv.toBlob && navigator.clipboard && window.ClipboardItem) {
+        cv.toBlob((blob) => {
+          if (!blob) return;
+          navigator.clipboard.write([new window.ClipboardItem({ "image/png": blob })]).then(
+            () => { setCopied(true); setTimeout(() => setCopied(false), 2000); },
+            () => {}
+          );
+        }, "image/png");
+      }
+    } catch (e) { /* image is shown for manual copy */ }
+  }
+
+  const totalQs = 29;
+  const correctCount = seen.filter((s) => s.correct).length;
+  const rank = [...RANKS].reverse().find((r) => score >= r.min) || RANKS[0];
+
+  const wrap = { minHeight: "100vh", backgroundColor: BLACK, backgroundImage: `radial-gradient(circle at 50% -10%, ${PANEL} 0%, ${BLACK} 65%)`, display: "flex", alignItems: "center", justifyContent: "center", padding: "1.1rem" };
+  const card = { width: "100%", maxWidth: 460, backgroundColor: PANEL, borderRadius: 26, border: `2px solid ${RED}44`, boxShadow: "0 18px 50px rgba(0,0,0,0.55)", padding: "1.5rem", position: "relative", overflow: "hidden" };
+  const btn = (bg, sh) => ({ border: "none", borderRadius: 999, cursor: "pointer", color: CREAM, boxShadow: `0 5px 0 ${sh}`, backgroundColor: bg });
+  const pal = { blue: "#4F86C6", grey: "#9A9A9A", brown: "#8B5E34", condiment: GOLD, seasoning: TEAL, albania: RED, malta: "#CF142B", pork: "#F4A9C0", beef: "#C0504D", lamb: "#D8A48F", offal: "#7B4B6B" };
+
+  return (
+    <div style={wrap}>
+      <style>{FONTS}</style>
+
+      {screen === "intro" && (
+        <div style={card} className="rise"><BgDecor />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <div className="bob" style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}><Eagle mood="cheer" size={84} /></div>
+            <h1 className="f-head" style={{ color: CREAM, fontSize: "2.6rem", margin: "0.2rem 0", lineHeight: 1.05 }}>NIGHT TIME <span style={{ color: RED }}>BOYS</span></h1>
+            <p className="f-body" style={{ color: INK, fontSize: "1rem", marginBottom: 16, fontWeight: 500 }}>5 rounds · 29 questions · pigs at stake</p>
+            <div style={{ textAlign: "left", marginBottom: 16 }}>
+              {[["1", "Condiment or Seasoning?", TEAL], ["2", "Albania or Malta?", GOLD], ["3", "A Day Out in Burnley", "#9aa0a6"], ["4", "Name That Shade", PINK], ["5", "Mixed Grill", "#F4A9C0"]].map(([n, t, c]) => (
+                <div key={n} className="f-body" style={{ display: "flex", gap: 12, alignItems: "center", padding: "0.45rem 0.7rem", marginBottom: 6, color: CREAM, fontWeight: 600, backgroundColor: PANEL2, borderRadius: 12, borderLeft: `4px solid ${c}` }}>
+                  <span className="f-head" style={{ color: c, fontSize: "1.2rem" }}>{n}</span>{t}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 14 }}>
+              <Pig pose="razorback" size={52} /><Pig pose="trotter" size={52} /><Pig pose="snouter" size={52} />
+            </div>
+            <p className="f-body" style={{ color: INK, fontSize: "0.8rem", marginBottom: 16 }}>After each round, gamble your points on the pigs… but beware the Oinker.</p>
+            <button onClick={startGame} className="f-head" style={{ ...btn(RED, RED_DK), padding: "0.9rem 2.6rem", fontSize: "1.3rem" }}>BEGIN!</button>
+          </div>
+        </div>
+      )}
+
+      {screen === "roundIntro" && round && (
+        <div style={card} className="rise"><BgDecor />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <div className="bob" style={{ display: "flex", justifyContent: "center", marginBottom: 4 }}><Eagle mood="idle" size={64} /></div>
+            <p className="f-mono" style={{ color: GOLD, fontSize: "0.8rem", letterSpacing: "0.2em" }}>{round.title.toUpperCase()}</p>
+            <h2 className="f-head" style={{ color: CREAM, fontSize: "2rem", margin: "0.3rem 0 0.9rem", lineHeight: 1.05 }}>{round.subtitle}</h2>
+            <div style={{ backgroundColor: PANEL2, border: `2px solid ${GOLD}33`, borderRadius: 16, padding: "1rem", textAlign: "left", marginBottom: 20 }}>
+              <p className="f-mono" style={{ color: RED, fontSize: "0.7rem", letterSpacing: "0.15em", marginBottom: 8 }}>HOW IT WORKS</p>
+              <p className="f-body" style={{ color: CREAM, fontSize: "0.95rem", lineHeight: 1.5, margin: 0, fontWeight: 500 }}>{round.rule}</p>
+            </div>
+            <button onClick={beginRound} className="f-head" style={{ ...btn(RED, RED_DK), padding: "0.8rem 2.3rem", fontSize: "1.15rem" }}>LET'S GO →</button>
+          </div>
+        </div>
+      )}
+
+      {screen === "play" && item && (
+        <div style={card} className={shake ? "shk" : ""}><BgDecor />
+          <Confetti show={phase === "reveal" && lastCorrect && streak % 3 === 0 && streak > 0} />
+          <div style={{ position: "relative", zIndex: 1 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <span className="f-mono" style={{ color: INK, fontSize: "0.72rem" }}>R{roundIdx + 1}·Q{qIdx + 1}/{round.data.length}</span>
+              <span className="f-head" style={{ color: GOLD, fontSize: "1.4rem" }}>{score + roundScore}</span>
+              <span className="f-body" style={{ color: streak >= 2 ? RED : INK, fontSize: "0.85rem", fontWeight: 700 }}>🔥{streak}</span>
+            </div>
+            <div style={{ height: 8, backgroundColor: PANEL2, borderRadius: 999, marginBottom: 18, overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${((qIdx + (phase === "reveal" ? 1 : 0)) / round.data.length) * 100}%`, backgroundColor: RED, borderRadius: 999, transition: "width 0.4s" }} />
+            </div>
+
+            {round.key === "colour" && (
+              <div style={{ textAlign: "center" }}>
+                <p className="f-mono" style={{ color: item.joke ? TERRA : INK, fontSize: "0.7rem", letterSpacing: "0.15em", marginBottom: 4 }}>{item.joke ? "★ BONUS — WHAT COLOUR IS…" : "WHAT COLOUR IS…"}</p>
+                <div style={{ perspective: 900, marginBottom: 14 }}>
+                  {item.joke && phase === "reveal" ? (
+                    <div className="flip" style={{ minHeight: 120, borderRadius: 18, padding: "0.8rem", backgroundColor: PANEL2, border: `2px solid ${TERRA}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Flannel size={150} />
+                    </div>
+                  ) : (
+                    <div key={qIdx + phase} className={phase === "reveal" ? "flip" : ""} style={{ minHeight: 120, borderRadius: 18, padding: "1.2rem 1rem", backgroundColor: phase === "reveal" ? item.hex : PANEL2, border: `2px solid ${phase === "reveal" ? "#0006" : (item.joke ? TERRA : RED) + "55"}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "relative" }}>
+                      <span className="f-head" style={{ fontSize: item.name.length > 10 ? "1.7rem" : "2.2rem", color: phase === "reveal" ? "#fff" : CREAM, mixBlendMode: phase === "reveal" ? "difference" : "normal", lineHeight: 1.1 }}>{item.name}</span>
+                      {phase === "reveal" && <span className="f-mono" style={{ position: "absolute", bottom: 8, right: 12, color: "#fff", mixBlendMode: "difference", fontSize: "0.78rem" }}>{item.hex}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {round.key === "food" && (
+              <div style={{ textAlign: "center" }}>
+                <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+                  <div className={phase === "reveal" ? "pop" : ""} style={{ backgroundColor: PANEL2, borderRadius: 18, padding: 16, border: `2px solid ${(phase === "reveal" ? (item.answer === "condiment" ? GOLD : TEAL) : RED) + "55"}` }}>
+                    <FoodIcon type={item.icon} color={phase === "reveal" ? (item.answer === "condiment" ? GOLD : TEAL) : CREAM} />
+                  </div>
+                </div>
+                <p className="f-head" style={{ color: CREAM, fontSize: "1.7rem", margin: "0 0 2px" }}>{item.name}</p>
+                <p className="f-mono" style={{ color: INK, fontSize: "0.78rem" }}><span style={{ fontSize: "1.1rem", verticalAlign: "middle", marginRight: 5 }}>{flagFor(item.origin)}</span>{item.origin}</p>
+              </div>
+            )}
+
+            {round.key === "country" && (() => {
+              const cSeen = seen.filter((s) => s.item.answer === "albania" || s.item.answer === "malta");
+              const alb = cSeen.filter((s) => s.item.answer === "albania").length;
+              const mal = cSeen.filter((s) => s.item.answer === "malta").length;
+              const tot = Math.max(alb + mal, 1);
+              const albPct = (alb / tot) * 100;
+              return (
+                <div style={{ textAlign: "center" }}>
+                  {/* tug-of-war meter */}
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                      <span className="f-mono" style={{ color: RED, fontSize: "0.7rem" }}>🦅 ALB {alb}</span>
+                      <span className="f-mono" style={{ color: "#CF142B", fontSize: "0.7rem" }}>{mal} MAL ✛</span>
+                    </div>
+                    <div style={{ height: 12, borderRadius: 999, overflow: "hidden", display: "flex", backgroundColor: PANEL2, border: `1px solid ${PANEL2}` }}>
+                      <div style={{ width: `${albPct}%`, backgroundColor: RED, transition: "width 0.5s ease" }} />
+                      <div style={{ width: `${100 - albPct}%`, backgroundColor: "#CF142B", transition: "width 0.5s ease" }} />
+                    </div>
+                  </div>
+                  <div style={{ backgroundColor: PANEL2, borderRadius: 18, padding: "1.1rem", border: `2px solid ${GOLD}33`, minHeight: 92, display: "flex", alignItems: "center", marginBottom: 8 }}>
+                    <p className="f-body" style={{ color: CREAM, fontSize: "1.05rem", lineHeight: 1.45, margin: 0, fontWeight: 500 }}>"{item.text}"</p>
+                  </div>
+                  {phase === "reveal" && (
+                    <div className="pop" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                      <Flag country={item.answer} size={96} />
+                      <span className="f-head" style={{ color: item.answer === "albania" ? RED : "#CF142B", fontSize: "1.3rem", textTransform: "uppercase" }}>{item.answer}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {round.key === "meat" && (
+              <div style={{ textAlign: "center" }}>
+                <p className="f-mono" style={{ color: INK, fontSize: "0.7rem", letterSpacing: "0.15em", marginBottom: 8 }}>OFF THE GRILL… WHICH ANIMAL?</p>
+                <div style={{ backgroundColor: PANEL2, borderRadius: 18, padding: "1.3rem 1rem", border: `2px solid ${(phase === "reveal" ? pal[item.answer] : RED) + "55"}`, marginBottom: 8 }}>
+                  <div style={{ fontSize: "2rem", marginBottom: 2 }}>{phase === "reveal" ? item.emoji : "🍢"}</div>
+                  <p className="f-head" style={{ color: CREAM, fontSize: "1.8rem", margin: 0 }}>{item.name}</p>
+                </div>
+              </div>
+            )}
+
+            {round.key === "burnley" && (
+              <div style={{ textAlign: "center" }}>
+                <p className="f-mono" style={{ color: GOLD, fontSize: "0.68rem", letterSpacing: "0.18em", marginBottom: 8 }}>
+                  STOP {qIdx + 1} OF {round.data.length} · {(item.place || "").toUpperCase()}
+                </p>
+                <div style={{
+                  position: "relative", backgroundColor: "#26211c", borderRadius: 16, padding: "1.2rem 1.1rem",
+                  border: `1px solid #4a4036`, boxShadow: "inset 0 0 0 3px #2f2922, 0 6px 16px rgba(0,0,0,0.35)",
+                  marginBottom: 8
+                }}>
+                  {/* postcard 'stamp' */}
+                  <div style={{ position: "absolute", top: 8, right: 8, width: 30, height: 34, borderRadius: 3, border: "2px dashed #6a5d4c", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.9rem", opacity: 0.8 }}>⚙️</div>
+                  <div style={{ fontSize: "2.4rem", lineHeight: 1, marginBottom: 8 }}>{item.emoji}</div>
+                  <p className="f-body" style={{ color: "#F1E7D6", fontSize: "1.02rem", lineHeight: 1.5, margin: 0, fontWeight: 500, fontStyle: "italic" }}>
+                    {item.narr}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {phase === "guess" && (
+              <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+                {(round.key === "burnley" ? item.options : round.options).map((opt) => {
+                  const oc = pal[opt] || "#9aa0a6";
+                  return (
+                  <button key={opt} onClick={() => guess(opt)} className="f-body" style={{ width: "100%", textAlign: "left", padding: "0.9rem 1.1rem", borderRadius: 16, backgroundColor: PANEL2, border: `2px solid ${oc}66`, color: CREAM, fontWeight: 600, fontSize: "1.05rem", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, transition: "transform 0.12s, background-color 0.12s", textTransform: round.key === "burnley" ? "none" : "capitalize" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = oc + "22"; e.currentTarget.style.transform = "translateX(4px)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = PANEL2; e.currentTarget.style.transform = "translateX(0)"; }}>
+                    {round.key === "colour" && <span style={{ width: 18, height: 18, borderRadius: "50%", backgroundColor: pal[opt] }} />}
+                    {round.key === "food" && <FoodIcon type={opt === "condiment" ? "bottle" : "shaker"} color={pal[opt]} />}
+                    {round.key === "country" && <Flag country={opt} size={38} />}
+                    {round.key === "meat" && <span style={{ fontSize: "1.3rem" }}>{ {pork:"🐷",beef:"🐄",lamb:"🐑",offal:"🫀"}[opt] }</span>}
+                    {round.key === "burnley" && <span style={{ fontSize: "1.1rem" }}>⚙️</span>}
+                    {opt}
+                  </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {phase === "reveal" && (
+              <div className="rise" style={{ marginTop: 16 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", marginBottom: 8 }}>
+                  <Eagle mood={isJoke ? "smug" : lastCorrect ? "cheer" : "wince"} size={46} />
+                  <span className="f-head" style={{ color: isJoke ? TERRA : lastCorrect ? GOLD : RED, fontSize: "1.4rem" }}>
+                    {isJoke ? "TERRACOTTA! 😝" : lastCorrect ? (lastGain > 1 ? `+${lastGain} STREAK!` : "+1 NICE!") : "BURNED!"}
+                  </span>
+                </div>
+                <div style={{ backgroundColor: PANEL2, border: `2px solid ${(isJoke ? TERRA : lastCorrect ? GOLD : RED)}33`, borderRadius: 14, padding: "0.9rem", marginBottom: 12 }}>
+                  <p className="f-body" style={{ color: CREAM, fontSize: "0.92rem", lineHeight: 1.45, margin: 0, fontWeight: 500 }}>
+                    {!isJoke && !lastCorrect && round.key === "burnley" && <span style={{ color: RED, fontWeight: 700 }}>The right call: {item.answer}. </span>}
+                    {!isJoke && !lastCorrect && round.key !== "burnley" && <span style={{ color: RED, fontWeight: 700, textTransform: "capitalize" }}>It was {item.answer}. </span>}
+                    {item.fact}
+                  </p>
+                </div>
+                <button onClick={next} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>
+                  {qIdx + 1 < round.data.length ? "NEXT →" : "END OF ROUND →"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {screen === "gamble" && (
+        <div style={card} className="rise"><BgDecor />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <p className="f-mono" style={{ color: GOLD, fontSize: "0.75rem", letterSpacing: "0.2em" }}>END OF {round.title.toUpperCase()}</p>
+            <h2 className="f-head" style={{ color: CREAM, fontSize: "1.8rem", margin: "0.2rem 0 0.3rem" }}>Pass the Pigs</h2>
+            <p className="f-body" style={{ color: INK, fontSize: "0.9rem", margin: "0 0 12px" }}>
+              Round score <span style={{ color: GOLD, fontWeight: 700 }}>{roundScore}</span> · Pigs banked this go <span style={{ color: PINK, fontWeight: 700 }}>{pigPot}</span>
+            </p>
+
+            <div style={{ backgroundColor: "#1c1416", borderRadius: 18, padding: "1rem", minHeight: 150, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: `2px solid ${RED}33`, marginBottom: 10 }}>
+              {lastRoll && lastRoll.type !== "oinker" ? (
+                <>
+                  <Pig pose={lastRoll.a.pose} dotUp={lastRoll.a.dot} size={120} cls={rolling ? "tumble" : ""} />
+                  <Pig pose={lastRoll.b.pose} dotUp={lastRoll.b.dot} size={120} cls={rolling ? "tumble" : ""} />
+                </>
+              ) : lastRoll && lastRoll.type === "oinker" ? (
+                <div className="pop" style={{ textAlign: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "center" }}><Pig pose="snouter" size={96} /><Pig pose="jowler" size={96} /></div>
+                </div>
+              ) : (
+                <><Pig pose="side" size={120} cls={rolling ? "tumble" : ""} /><Pig pose="side" dotUp={false} size={120} cls={rolling ? "tumble" : ""} /></>
+              )}
+            </div>
+
+            {gambleMsg && (
+              <p className="f-head" style={{ fontSize: "1.05rem", margin: "0 0 12px", color: lastRoll?.type === "oinker" ? RED : lastRoll?.type === "pigout" ? PINK : GOLD }}>
+                {gambleMsg}
+              </p>
+            )}
+
+            {gambleOver ? (
+              <button onClick={advanceAfterGamble} className="f-head" style={{ ...btn(TEAL, "#1E9488"), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>
+                {roundIdx + 1 < rounds.length ? "ON TO THE NEXT ROUND →" : "SEE RESULTS →"}
+              </button>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <button onClick={doRoll} disabled={rolling} className="f-head" style={{ ...btn(PINK, "#C44E78"), width: "100%", padding: "0.85rem", fontSize: "1.1rem", opacity: rolling ? 0.7 : 1 }}>
+                  {rolling ? "ROLLING…" : pigPot > 0 ? "ROLL AGAIN (PUSH IT)" : "RISK IT — ROLL THE PIGS"}
+                </button>
+                <button onClick={bankRound} disabled={rolling} className="f-head" style={{ ...btn(TEAL, "#1E9488"), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>
+                  BANK {roundScore + pigPot} POINTS →
+                </button>
+              </div>
+            )}
+            <p className="f-body" style={{ color: INK, fontSize: "0.72rem", marginTop: 10 }}>A Pig Out ends your gamble (pot lost, round score banked). Oinker (~1.5%) zeroes your points so far — but you can earn again afterwards.</p>
+          </div>
+        </div>
+      )}
+
+      {screen === "identity" && (
+        <div style={card} className="rise"><BgDecor />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <div className="bob" style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}><Eagle mood="idle" size={64} /></div>
+            <h2 className="f-head" style={{ color: CREAM, fontSize: "1.9rem", margin: "0.2rem 0 0.3rem" }}>Who's playing?</h2>
+            <p className="f-body" style={{ color: INK, fontSize: "0.9rem", margin: "0 0 18px" }}>Choose honestly. It matters more than you'd think.</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {["Kat", "Joe", "Finn"].map((p) => (
+                <button key={p} onClick={() => choosePersona(p)} className="f-head"
+                  style={{ ...btn(p === "Joe" ? RED : PANEL2, p === "Joe" ? RED_DK : "#1b1316"), width: "100%", padding: "0.9rem", fontSize: "1.2rem", border: `2px solid ${RED}44` }}>
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {screen === "harissa" && (() => {
+        const q = HARISSA_Q[harIdx];
+        return (
+          <div style={card} className="rise"><BgDecor />
+            <Confetti show={harPhase === "reveal" && !harFailed && harIdx + 1 >= HARISSA_Q.length && harLastOk} />
+            <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+              <p className="f-mono" style={{ color: RED, fontSize: "0.72rem", letterSpacing: "0.2em" }}>★ JOE'S HARISSA GAUNTLET</p>
+              <div className="bob" style={{ display: "flex", justifyContent: "center", margin: "4px 0" }}><Chilli size={64} /></div>
+              <p className="f-body" style={{ color: INK, fontSize: "0.82rem", margin: "0 0 6px" }}>
+                Five ingredients. One wrong call wipes <span style={{ color: RED, fontWeight: 700 }}>all</span> your points. Survive for <span style={{ color: GOLD, fontWeight: 700 }}>+{HARISSA_BONUS}</span>.
+              </p>
+              <div style={{ display: "flex", justifyContent: "center", gap: 6, marginBottom: 12 }}>
+                {HARISSA_Q.map((_, i) => (
+                  <div key={i} style={{ width: 22, height: 6, borderRadius: 3, backgroundColor: i < harIdx || (i === harIdx && harPhase === "reveal" && harLastOk) ? GOLD : i === harIdx ? RED : PANEL2 }} />
+                ))}
+              </div>
+
+              <div style={{ backgroundColor: PANEL2, borderRadius: 18, padding: "1.3rem 1rem", border: `2px solid ${RED}33`, marginBottom: 14 }}>
+                <p className="f-mono" style={{ color: INK, fontSize: "0.7rem", letterSpacing: "0.12em", marginBottom: 4 }}>IS THIS IN TRADITIONAL HARISSA?</p>
+                <p className="f-head" style={{ color: CREAM, fontSize: "2rem", margin: 0 }}>{q.ing}</p>
+              </div>
+
+              {harPhase === "ask" ? (
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button onClick={() => harAnswer(true)} className="f-head" style={{ ...btn(TEAL, "#1E9488"), flex: 1, padding: "0.9rem", fontSize: "1.2rem" }}>YES</button>
+                  <button onClick={() => harAnswer(false)} className="f-head" style={{ ...btn("#7C1F1D", "#5A1513"), flex: 1, padding: "0.9rem", fontSize: "1.2rem" }}>NO</button>
+                </div>
+              ) : (
+                <div className="rise">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", marginBottom: 6 }}>
+                    <Eagle mood={harLastOk ? "cheer" : "wince"} size={42} />
+                    <span className="f-head" style={{ color: harLastOk ? GOLD : RED, fontSize: "1.3rem" }}>
+                      {harLastOk ? "SAFE!" : "WRONG — POINTS GONE!"}
+                    </span>
+                  </div>
+                  <p className="f-body" style={{ color: CREAM, fontSize: "0.9rem", margin: "0 0 12px", fontWeight: 500 }}>{q.note}</p>
+                  <button onClick={harNext} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>
+                    {harFailed ? "LICK YOUR WOUNDS →" : harIdx + 1 < HARISSA_Q.length ? "NEXT INGREDIENT →" : `CLAIM +${HARISSA_BONUS} →`}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {screen === "moon" && (
+        <div style={card} className="rise"><BgDecor /><StarField />
+          <Confetti show={moonSafe} />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <p className="f-mono" style={{ color: GOLD, fontSize: "0.72rem", letterSpacing: "0.2em" }}>FINAL TEST</p>
+            <h2 className="f-head" style={{ color: CREAM, fontSize: "1.9rem", margin: "0.2rem 0 0.2rem" }}>Hide From The Moon</h2>
+
+            {!moonStarted ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "center", margin: "10px 0" }}><Moon size={150} watching={true} /></div>
+                <p className="f-body" style={{ color: INK, fontSize: "0.9rem", margin: "0 0 16px", lineHeight: 1.5 }}>
+                  Creep to safety while the moon isn't looking. Tap <b style={{ color: CREAM }}>CREEP</b> only when its eyes are <b style={{ color: CREAM }}>shut</b>. Move while it's watching and you're caught. Reach safety for <span style={{ color: GOLD, fontWeight: 700 }}>+{MOON_BONUS}</span>.
+                </p>
+                <button onClick={startMoon} className="f-head" style={{ ...btn(RED, RED_DK), padding: "0.85rem 2.4rem", fontSize: "1.2rem" }}>SNEAK OUT →</button>
+              </>
+            ) : moonSafe ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "center", margin: "10px 0" }}><Moon size={150} watching={false} /></div>
+                <h3 className="f-head" style={{ color: GOLD, fontSize: "1.6rem", margin: "0 0 4px" }}>SAFE! +{MOON_BONUS}</h3>
+                <p className="f-body" style={{ color: INK, fontSize: "0.9rem", margin: "0 0 16px" }}>You slipped into the shadows. The moon never saw a thing.</p>
+                <button onClick={finishMoon} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>SEE RESULTS →</button>
+              </>
+            ) : moonCaught ? (
+              <>
+                <div className="pop" style={{ display: "flex", justifyContent: "center", margin: "10px 0" }}><Moon size={150} watching={true} caught={true} /></div>
+                <h3 className="f-head" style={{ color: RED, fontSize: "1.6rem", margin: "0 0 4px" }}>CAUGHT!</h3>
+                <p className="f-body" style={{ color: INK, fontSize: "0.9rem", margin: "0 0 16px" }}>The moon spotted you mid-creep. No bonus — but your points are safe.</p>
+                <button onClick={finishMoon} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>SEE RESULTS →</button>
+              </>
+            ) : (
+              <>
+                <div style={{ display: "flex", justifyContent: "center", margin: "8px 0" }}>
+                  <Moon size={150} watching={moonWatching} blink={moonBlink} />
+                </div>
+                <p className="f-head" style={{ fontSize: "1.3rem", margin: "0 0 8px", color: moonWatching ? RED : TEAL }}>
+                  {moonWatching ? "👀 IT'S WATCHING — FREEZE!" : "😴 NOW! CREEP!"}
+                </p>
+                {/* progress to safety */}
+                <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 14 }}>
+                  {Array.from({ length: MOON_GOAL }).map((_, i) => (
+                    <div key={i} style={{ width: 26, height: 10, borderRadius: 999, backgroundColor: i < moonProgress ? GOLD : PANEL2, transition: "background-color 0.2s" }} />
+                  ))}
+                </div>
+                <button onClick={creep} className="f-head" style={{ ...btn(moonWatching ? "#7C1F1D" : TEAL, moonWatching ? "#5A1513" : "#1E9488"), width: "100%", padding: "1.1rem", fontSize: "1.4rem" }}>
+                  CREEP
+                </button>
+                <p className="f-body" style={{ color: INK, fontSize: "0.74rem", marginTop: 10 }}>{moonProgress}/{MOON_GOAL} steps to the shadows</p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {screen === "moonhonesty" && (
+        <div style={card} className="rise"><BgDecor /><StarField />
+          <Confetti show={honestyAnswer === "yes"} />
+          <div style={{ textAlign: "center", position: "relative", zIndex: 1 }}>
+            <div style={{ display: "flex", justifyContent: "center", margin: "4px 0 10px" }}><Moon size={120} watching={true} /></div>
+            {honestyAnswer === null ? (
+              <>
+                <h2 className="f-head" style={{ color: CREAM, fontSize: "1.6rem", margin: "0 0 6px", lineHeight: 1.2 }}>Be honest…</h2>
+                <p className="f-body" style={{ color: INK, fontSize: "1.05rem", margin: "0 0 18px", fontWeight: 500 }}>Are you <i>really</i> scared of the moon?</p>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button onClick={() => answerHonesty(true)} className="f-head" style={{ ...btn(TEAL, "#1E9488"), flex: 1, padding: "0.9rem", fontSize: "1.2rem" }}>YES</button>
+                  <button onClick={() => answerHonesty(false)} className="f-head" style={{ ...btn("#7C1F1D", "#5A1513"), flex: 1, padding: "0.9rem", fontSize: "1.2rem" }}>NO</button>
+                </div>
+              </>
+            ) : honestyAnswer === "yes" ? (
+              <>
+                <h2 className="f-head" style={{ color: GOLD, fontSize: "1.5rem", margin: "0 0 8px", lineHeight: 1.2 }}>Honesty Rewarded</h2>
+                <p className="f-body" style={{ color: CREAM, fontSize: "0.98rem", margin: "0 0 18px", fontWeight: 500, lineHeight: 1.5 }}>
+                  Congratulations on being honest. Everyone is scared of the moon, but most people are too afraid to mention it. Your points in this round have been <span style={{ color: GOLD, fontWeight: 700 }}>doubled!</span>
+                </p>
+                <button onClick={() => setScreen("recap")} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>SEE RESULTS →</button>
+              </>
+            ) : (
+              <>
+                <h2 className="f-head" style={{ color: INK, fontSize: "1.5rem", margin: "0 0 8px", lineHeight: 1.2 }}>Hmm.</h2>
+                <p className="f-body" style={{ color: CREAM, fontSize: "0.98rem", margin: "0 0 18px", fontWeight: 500, lineHeight: 1.5 }}>
+                  It's a shame that you felt the need to lie. All the best nonetheless.
+                </p>
+                <button onClick={() => setScreen("recap")} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.85rem", fontSize: "1.1rem" }}>SEE RESULTS →</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {screen === "recap" && (
+        <div style={card} className="rise"><BgDecor /><Confetti show={!wiped} />
+          <div style={{ textAlign: "center", marginBottom: 14, position: "relative", zIndex: 1 }}>
+            <div className="bob" style={{ display: "flex", justifyContent: "center" }}><Eagle mood={wiped ? "wince" : "cheer"} size={70} /></div>
+            <p className="f-mono" style={{ color: GOLD, fontSize: "0.75rem", letterSpacing: "0.2em", marginTop: 4 }}>YOUR RANK</p>
+            <h1 className="f-head" style={{ color: RED, fontSize: "2.1rem", margin: "0.1rem 0", lineHeight: 1.05 }}>{rank.title.toUpperCase()}</h1>
+            <p className="f-body" style={{ color: INK, fontSize: "0.92rem", margin: "0 0 6px", fontWeight: 500 }}>{wiped ? "The pigs took everything. Brutal." : rank.note}</p>
+            <p className="f-head" style={{ color: CREAM, fontSize: "1.6rem" }}>{score} <span className="f-mono" style={{ color: INK, fontSize: "0.8rem" }}>pts · {correctCount}/{totalQs} right</span></p>
+          </div>
+          <p className="f-mono" style={{ color: RED, fontSize: "0.7rem", letterSpacing: "0.15em", marginBottom: 8, position: "relative", zIndex: 1 }}>TRIVIA RECAP</p>
+          <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, position: "relative", zIndex: 1 }}>
+            {seen.map((s, i) => (
+              <div key={i} style={{ backgroundColor: PANEL2, borderRadius: 12, padding: "0.6rem 0.75rem", borderLeft: `4px solid ${s.joke ? TERRA : s.correct ? GOLD : RED}`, display: "flex", gap: 8 }}>
+                <span style={{ fontSize: "0.95rem" }}>{s.joke ? "★" : s.correct ? "✓" : "✗"}</span>
+                <div>
+                  <p className="f-body" style={{ color: CREAM, fontSize: "0.82rem", fontWeight: 600, margin: 0 }}>
+                    {(() => { const label = s.item.name || s.item.text || s.item.prompt || s.item.narr || ""; return label.length > 40 ? label.slice(0, 40) + "…" : label; })()}
+                    <span className="f-mono" style={{ color: INK, fontWeight: 400, textTransform: "capitalize" }}> — {s.item.answer}</span>
+                  </p>
+                  <p className="f-body" style={{ color: INK, fontSize: "0.75rem", margin: "2px 0 0", lineHeight: 1.4 }}>{s.item.fact}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button onClick={shareResult} className="f-head" style={{ ...btn(copied ? TEAL : GOLD, copied ? "#1E9488" : "#B8902F"), width: "100%", padding: "0.9rem", fontSize: "1.05rem", color: copied ? CREAM : BLACK, marginBottom: 10, position: "relative", zIndex: 1 }}>
+            {copied ? "IMAGE COPIED! 🖼️" : "SHARE MY SCORE CARD 🖼️"}
+          </button>
+          {shareImg && (
+            <div style={{ position: "relative", zIndex: 1, marginBottom: 10, textAlign: "center" }}>
+              <p className="f-body" style={{ color: INK, fontSize: "0.72rem", margin: "0 0 6px" }}>
+                {copied ? "Copied to clipboard — or press & hold the image to save/share:" : "Press & hold the image to copy or save it, then send on WhatsApp:"}
+              </p>
+              <img src={shareImg} alt="Your Night Time Boys score card" style={{ width: "70%", maxWidth: 260, borderRadius: 14, border: `2px solid ${GOLD}55`, display: "block", margin: "0 auto" }} />
+              {shareText && (
+                <details style={{ marginTop: 8 }}>
+                  <summary className="f-body" style={{ color: INK, fontSize: "0.72rem", cursor: "pointer" }}>prefer plain text?</summary>
+                  <textarea readOnly value={shareText} onFocus={(e) => e.target.select()} onClick={(e) => e.target.select()}
+                    rows={3} className="f-body"
+                    style={{ width: "100%", resize: "none", borderRadius: 12, border: `2px solid ${GOLD}55`, backgroundColor: PANEL2, color: CREAM, padding: "0.6rem 0.7rem", fontSize: "0.85rem", lineHeight: 1.4, marginTop: 6 }} />
+                </details>
+              )}
+            </div>
+          )}
+          <button onClick={startGame} className="f-head" style={{ ...btn(RED, RED_DK), width: "100%", padding: "0.9rem", fontSize: "1.15rem", position: "relative", zIndex: 1 }}>PLAY AGAIN (NEW Qs!)</button>
+          <p className="f-body" style={{ color: INK, fontSize: "0.78rem", textAlign: "center", marginTop: 10, fontWeight: 500, position: "relative", zIndex: 1 }}>I ranked {rank.title} with {score} pts — can you beat it?</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<TripleTrial />);
+</script></body></html>
